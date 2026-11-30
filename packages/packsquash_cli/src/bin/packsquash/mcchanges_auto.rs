@@ -140,7 +140,7 @@ pub fn prepare(
 			);
 			squash_options.global_options.mcchanges_path = Some(path);
 		}
-		None => warn!(
+		None => log::debug!(
 			"There is no {jar_name} next to PackSquash, in the input folder or in the output folder, and it was not downloaded, so the files that the game already has are not skipped"
 		)
 	}

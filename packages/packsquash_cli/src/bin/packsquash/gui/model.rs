@@ -256,18 +256,6 @@ impl Model {
 			warnings.push("mcchanges_path is a folder: it needs mcchanges-java.jar (or mcchanges-bedrock.jar) with exactly that name inside, or a mcchanges.json of its own. Otherwise use the jar file, like C:\\amc\\mcchanges-java.jar".into());
 		}
 
-		if !path.is_empty()
-			&& version.is_empty()
-			&& [".jar", ".zip"]
-				.iter()
-				.any(|extension| path.to_lowercase().ends_with(extension))
-		{
-			warnings.push(
-				"mcchanges_version is blank: this needs the fork build with version auto-detect"
-					.into()
-			);
-		}
-
 		if !items("work_around_minecraft_quirks").is_empty()
 			&& flag("automatic_minecraft_quirks_detection")
 		{

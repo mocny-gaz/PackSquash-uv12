@@ -31,6 +31,7 @@ mod debug_log;
 mod error_hints;
 mod fork_options;
 mod gui;
+mod log_archive;
 mod mcchanges_auto;
 mod schedule;
 mod terminal_style;
@@ -52,7 +53,10 @@ const LOG_TARGET_STREAM: fn() -> Stderr = io::stderr;
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
-	process::exit(run(TerminalTitleController::new()));
+	let code = run(TerminalTitleController::new());
+
+	log_archive::pack_single_log();
+	process::exit(code);
 }
 
 /// Runs `PackSquash`, parsing the command line parameters and deciding what options file
@@ -384,13 +388,14 @@ fn absolute_path(path: &std::path::Path) -> std::path::PathBuf {
 
 /// Starts the debug log, and writes what is known at the start of the run: the program, the machine, the
 /// command line, the environment and the options.
-fn start_debug_log(
+/// Where the debug log of a run goes. A part of a schedule has its number in the name, so that parts
+/// with the same input do not overwrite each other's logs.
+pub fn debug_log_path(
 	log_options: &fork_options::LogOptions,
-	options_file_path: Option<&String>,
-	options_string: &str,
 	fork_options: &ForkOptions,
-	squash_options: &SquashOptions
-) {
+	squash_options: &SquashOptions,
+	part: Option<usize>
+) -> std::path::PathBuf {
 	let pack_directory = squash_options.pack_directory.as_path();
 	let output_file_path = squash_options.global_options.output_file_path.as_path();
 	let path = log_options.file.clone().unwrap_or_else(|| {
@@ -405,6 +410,56 @@ fn start_debug_log(
 		fork_options::default_log_directory(fork_options.bulk.as_ref(), output_file_path)
 			.join(file_name)
 	});
+
+	match part {
+		Some(number) => {
+			let stem = path
+				.file_stem()
+				.unwrap_or_default()
+				.to_string_lossy()
+				.into_owned();
+			let extension = path.extension().map_or_else(String::new, |extension| {
+				format!(".{}", extension.to_string_lossy())
+			});
+
+			path.with_file_name(format!("{stem}.part-{number}{extension}"))
+		}
+		None => path
+	}
+}
+
+/// How many threads the computer has, as the system tells it, whatever this program may use.
+fn computer_threads() -> Option<usize> {
+	if cfg!(windows) {
+		return env::var("NUMBER_OF_PROCESSORS").ok()?.trim().parse().ok();
+	}
+
+	let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+
+	Some(
+		cpuinfo
+			.lines()
+			.filter(|line| line.starts_with("processor"))
+			.count()
+	)
+}
+
+fn start_debug_log(
+	log_options: &fork_options::LogOptions,
+	options_file_path: Option<&String>,
+	options_string: &str,
+	fork_options: &ForkOptions,
+	squash_options: &SquashOptions
+) {
+	let pack_directory = squash_options.pack_directory.as_path();
+	let path = debug_log_path(
+		log_options,
+		fork_options,
+		squash_options,
+		env::var("PACKSQUASH_SCHEDULE_PART")
+			.ok()
+			.and_then(|number| number.parse().ok())
+	);
 
 	if let Some(directory) = path
 		.parent()
@@ -469,6 +524,38 @@ fn start_debug_log(
 		environment("RUST_LOG"),
 		environment("PATH")
 	);
+
+	let usable = std::thread::available_parallelism().map_or(0, std::num::NonZeroUsize::get);
+	let configured = options_string
+		.parse::<toml::Table>()
+		.ok()
+		.and_then(|table| {
+			table
+				.get("threads")?
+				.as_integer()
+				.map(|count| count.to_string())
+		});
+
+	log::debug!(
+		target: target,
+		"Threads: the computer has {} threads, and this program may use {usable} of them (that number follows the \
+		affinity of the process and the limits of the system). The threads option of the options file is {}. \
+		This run uses {} threads.",
+		computer_threads().map_or_else(|| "an unknown number of".to_string(), |count| count.to_string()),
+		configured.unwrap_or_else(|| "not set, so every thread that may be used".to_string()),
+		squash_options.global_options.threads
+	);
+
+	if let Ok(part) = env::var("PACKSQUASH_SCHEDULE_PART") {
+		log::debug!(
+			target: target,
+			"Schedule: this is part {part}, {} parts run at the same time, and the schedule gave this part {} threads \
+			at the start, out of the {} threads that it shares. Later changes of the threads are logged when they come.",
+			environment("PACKSQUASH_SCHEDULE_SLOTS"),
+			environment("PACKSQUASH_SCHEDULE_THREADS"),
+			environment("PACKSQUASH_SCHEDULE_COMPUTER_THREADS")
+		);
+	}
 
 	debug_log::write_block("options file", options_string);
 

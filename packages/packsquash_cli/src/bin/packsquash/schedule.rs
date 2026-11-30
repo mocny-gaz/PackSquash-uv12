@@ -2,14 +2,14 @@ use std::{
 	env, fs,
 	io::{self, BufRead, BufReader, Read, Write},
 	num::NonZeroUsize,
-	path::{self, PathBuf},
+	path::{self, Path, PathBuf},
 	process::{self, Child, Command, Stdio},
 	sync::{
 		Arc,
 		atomic::{AtomicBool, AtomicUsize, Ordering}
 	},
 	thread,
-	time::Duration
+	time::{Duration, Instant}
 };
 
 use log::{error, info, warn};
@@ -24,7 +24,8 @@ const MAX_PARALLEL: usize = 64;
 pub struct Schedule {
 	pub parallel: usize,
 	pub parts: Vec<String>,
-	pub warnings: Vec<String>
+	pub warnings: Vec<String>,
+	pub source: String
 }
 
 static THREADS: AtomicUsize = AtomicUsize::new(0);
@@ -49,11 +50,18 @@ fn place(path: &str) -> String {
 
 fn places(table: &Table) -> (String, String) {
 	if let Some(input) = text(table, "bulk_input_directory") {
-		let output = text(table, "bulk_output_directory").unwrap_or_else(|| input.clone());
+		// The results go in a folder that has the name of the input, inside the output directory
+		let output = match text(table, "bulk_output_directory") {
+			Some(directory) => {
+				let name = Path::new(&input).file_name().unwrap_or_default();
+
+				place(&Path::new(&directory).join(name).to_string_lossy())
+			}
+			None => place(&input)
+		};
 
 		let output = format!(
-			"{}|{}|{}",
-			place(&output),
+			"{output}|{}|{}",
 			text(table, "bulk_output_prefix").unwrap_or_default(),
 			text(table, "bulk_output_suffix").unwrap_or_default()
 		);
@@ -233,11 +241,24 @@ pub fn parse(text: &str) -> Result<Schedule, Vec<String>> {
 		Ok(Schedule {
 			parallel,
 			parts: parts.into_iter().map(|(_, chunk)| chunk).collect(),
-			warnings
+			warnings,
+			source: text.to_string()
 		})
 	} else {
 		Err(errors)
 	}
+}
+
+fn part_log_path(options: &str, number: usize) -> Option<PathBuf> {
+	let (squash_options, fork_options, _) = parse_options(options).ok()?;
+	let log = fork_options.log.as_ref()?;
+
+	Some(crate::debug_log_path(
+		log,
+		&fork_options,
+		&squash_options,
+		Some(number)
+	))
 }
 
 /// Tells if a line of a run says that it paused (`Some(true)`) or went on (`Some(false)`).
@@ -280,7 +301,12 @@ pub fn listen() {
 	});
 
 	thread::spawn(|| {
+		let status_file = env::var_os("PACKSQUASH_STATUS_FILE");
 		let mut shown = false;
+
+		if let Some(file) = &status_file {
+			let _ = fs::write(file, "running");
+		}
 
 		loop {
 			thread::sleep(Duration::from_millis(100));
@@ -293,6 +319,12 @@ pub fn listen() {
 				);
 			} else if !idle && shown {
 				info!("PackSquash goes on.");
+			}
+
+			if idle != shown
+				&& let Some(file) = &status_file
+			{
+				let _ = fs::write(file, if idle { "paused" } else { "running" });
 			}
 
 			shown = idle;
@@ -320,9 +352,24 @@ struct Running {
 	path: PathBuf,
 	cap: usize,
 	threads: usize,
+	threads_at_start: usize,
 	stopped: bool,
 	paused: Arc<AtomicBool>,
+	status: Option<PathBuf>,
+	log: Option<PathBuf>,
+	started: Instant,
 	readers: Vec<thread::JoinHandle<()>>
+}
+
+/// What happened to a part, for the summary that goes in the tar.gz of the logs.
+pub struct PartRecord {
+	pub number: usize,
+	pub code: i32,
+	pub stopped: bool,
+	pub threads_at_start: usize,
+	pub threads_at_end: usize,
+	pub seconds: f64,
+	pub log: Option<PathBuf>
 }
 
 pub struct Finished {
@@ -360,7 +407,8 @@ pub struct Runner {
 	slots: usize,
 	threads: usize,
 	window_state: Option<String>,
-	running: Vec<Running>
+	running: Vec<Running>,
+	history: Vec<PartRecord>
 }
 
 impl Runner {
@@ -371,7 +419,8 @@ impl Runner {
 			slots: parallel.max(1),
 			threads: thread::available_parallelism().map_or(1, NonZeroUsize::get),
 			window_state,
-			running: Vec::new()
+			running: Vec::new(),
+			history: Vec::new()
 		}
 	}
 
@@ -405,15 +454,45 @@ impl Runner {
 
 		command.arg(&path);
 
+		command
+			.env("PACKSQUASH_IN_SCHEDULE", "1")
+			.env("PACKSQUASH_SCHEDULE_PART", number.to_string())
+			.env("PACKSQUASH_SCHEDULE_SLOTS", self.slots.to_string())
+			.env(
+				"PACKSQUASH_SCHEDULE_COMPUTER_THREADS",
+				self.threads.to_string()
+			);
+
 		let piped = self.slots > 1 || self.window_state.is_some();
+		let own_console =
+			self.slots > 1 && (cfg!(windows) || env::var_os("PACKSQUASH_OWN_CONSOLE").is_some());
+		let mut status = None;
 
 		if piped {
 			command
 				.env("PACKSQUASH_SCHEDULE_THREADS", threads.to_string())
 				.env("PACKSQUASH_CONTROL", "1")
-				.stdin(Stdio::piped())
-				.stdout(Stdio::piped())
-				.stderr(Stdio::piped());
+				.stdin(Stdio::piped());
+
+			if own_console {
+				let file = env::temp_dir().join(format!(
+					"packsquash-schedule-{}-{number}.status",
+					process::id()
+				));
+
+				command.env("PACKSQUASH_STATUS_FILE", &file);
+				status = Some(file);
+
+				#[cfg(windows)]
+				{
+					use std::os::windows::process::CommandExt;
+
+					// CREATE_NEW_CONSOLE: every part that runs at the same time gets its own console window
+					command.creation_flags(0x0000_0010);
+				}
+			} else {
+				command.stdout(Stdio::piped()).stderr(Stdio::piped());
+			}
 		}
 
 		if let Some(state) = &self.window_state {
@@ -448,8 +527,12 @@ impl Runner {
 			path,
 			cap,
 			threads,
+			threads_at_start: threads,
 			stopped: false,
 			paused,
+			status,
+			log: part_log_path(options, number),
+			started: Instant::now(),
 			readers
 		});
 
@@ -481,6 +564,20 @@ impl Runner {
 			}
 
 			let _ = fs::remove_file(&part.path);
+
+			if let Some(status) = &part.status {
+				let _ = fs::remove_file(status);
+			}
+
+			self.history.push(PartRecord {
+				number: part.number,
+				code,
+				stopped: part.stopped,
+				threads_at_start: part.threads_at_start,
+				threads_at_end: part.threads,
+				seconds: part.started.elapsed().as_secs_f64(),
+				log: part.log
+			});
 
 			finished.push(Finished {
 				number: part.number,
@@ -519,9 +616,25 @@ impl Runner {
 
 	#[cfg_attr(not(windows), allow(dead_code))]
 	pub fn all_paused(&self) -> bool {
-		self.running
-			.iter()
-			.all(|part| part.paused.load(Ordering::Relaxed))
+		self.running.iter().all(|part| {
+			part.paused.load(Ordering::Relaxed)
+				|| part.status.as_ref().is_some_and(|file| {
+					fs::read_to_string(file).is_ok_and(|text| text.trim() == "paused")
+				})
+		})
+	}
+
+	/// What happened to the parts that ended, once. The window and the terminal pack the logs with it.
+	pub fn take_history(&mut self) -> Vec<PartRecord> {
+		std::mem::take(&mut self.history)
+	}
+
+	pub fn slots(&self) -> usize {
+		self.slots
+	}
+
+	pub fn computer_threads(&self) -> usize {
+		self.threads
 	}
 
 	#[cfg_attr(not(windows), allow(dead_code))]
@@ -582,6 +695,15 @@ pub fn run(schedule: &Schedule) -> i32 {
 			}
 		}
 	}
+
+	let history = runner.take_history();
+
+	crate::log_archive::pack_schedule(
+		&history,
+		&schedule.source,
+		runner.slots(),
+		runner.computer_threads()
+	);
 
 	if failed.is_empty() {
 		info!("The schedule is done. Every part worked.");
@@ -780,10 +902,18 @@ mod tests {
 		assert!(
 			errors(&format!(
 				"[schedule]\nparallel = 2\n{}{}",
-				"[[part]]\nbulk_input_directory = 'a'\nbulk_output_directory = 'o'\n",
-				"[[part]]\nbulk_input_directory = 'b'\nbulk_output_directory = 'o'\n"
+				"[[part]]\nbulk_input_directory = 'x/a'\nbulk_output_directory = 'o'\n",
+				"[[part]]\nbulk_input_directory = 'y/a'\nbulk_output_directory = 'o'\n"
 			))[0]
 				.starts_with("Parts 1 and 2 write the same output.")
+		);
+		assert!(
+			parse(&format!(
+				"[schedule]\nparallel = 2\n{}{}",
+				"[[part]]\nbulk_input_directory = 'a'\nbulk_output_directory = 'o'\n",
+				"[[part]]\nbulk_input_directory = 'b'\nbulk_output_directory = 'o'\n"
+			))
+			.is_ok()
 		);
 		assert!(
 			parse(&format!(

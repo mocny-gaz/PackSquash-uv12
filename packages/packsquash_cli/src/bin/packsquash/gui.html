@@ -170,7 +170,6 @@ function build(){
  const w=[],p=String(V.mcchanges_path||""),ver=String(V.mcchanges_version||"");
  if(ver&&!p)w.push("mcchanges_version does nothing without mcchanges_path");
  if(ver&&/[\\/]$/.test(p))w.push("mcchanges_path is a folder: it needs mcchanges-java.jar (or mcchanges-bedrock.jar) with exactly that name inside, or a mcchanges.json of its own. Otherwise use the jar file, like C:\\amc\\mcchanges-java.jar");
- if(p&&!ver&&/\.(jar|zip)$/i.test(p))w.push("mcchanges_version is blank: this needs the fork build with version auto-detect");
  if(V.work_around_minecraft_quirks.length&&V.automatic_minecraft_quirks_detection)w.push("work_around_minecraft_quirks is ignored while automatic_minecraft_quirks_detection is on");
  if(V.bulk_input_directory&&V.pack_directory)w.push("Bulk mode is on: pack_directory and output_file_path are ignored");
  if(V.optifine_sky_fix)w.push("optifine_sky_fix: do not use it on a pack that is still being made. If an image is added later, its sky entry is gone");

@@ -1072,7 +1072,7 @@ fn start_sink(
 		.and_then(|()| {
 			tempfile::Builder::new()
 				.prefix(".packsquash-")
-				.tempdir_in(&dest.directory)
+				.tempdir()
 				.map_err(|error| error.to_string())
 		});
 

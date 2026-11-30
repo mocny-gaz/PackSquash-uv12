@@ -226,7 +226,8 @@ bulk_input_directory = 'C:\packs\bulk'
 - A `[[part]]` line starts a part, and everything under it is a normal options file. To make a part, paste an options file under a `[[part]]` line. Parts have no numbers or names in the file. PackSquash counts them from 1, and `[[part2]]` is an error.
 - The `[schedule]` table can stand anywhere in the file. Its only option is `parallel`. With `0` or `1` the parts run one by one. With `2` or more, that many parts run at the same time, and a part that ends gives its place to the next one.
 - The threads of the computer are shared. A part that starts gets the free threads divided by the parts that run beside it, and never more than its own `threads`. When only the last parts are left, a bulk part takes the free threads from its next pack on. A single pack keeps the threads it started with.
-- Parts that run at the same time print their lines with `[part N]` in front. Two of them with the same output are an error, so give each part its own `output_file_path`. The same input is a warning.
+- On Windows, every part that runs at the same time opens its own console, so the output is not mixed in one console. The console of a part closes when the part ends, and the log has everything that it printed. On other systems the parts share the console, and each line starts with `[part N]`.
+- Parts that run at the same time print their lines with `[part N]` in front on systems without that. Two of them with the same output are an error, so give each part its own `output_file_path`. For bulk parts, the output is the `bulk_output_directory` plus the name of the input folder, so two bulk parts with different input folders can share one `bulk_output_directory`. The same input is a warning.
 - Each part runs as its own PackSquash run, with the same folder as the terminal. A part that fails does not stop the schedule. The terminal tells when a part fails, and the end lists all the failed parts.
 - If something is wrong, PackSquash shows every problem at once and runs nothing. For example `Part 2: The pack_directory option is missing.`
 - A part can have `pack_directory` or the bulk options, like a normal options file.
@@ -434,6 +435,17 @@ its causes (why an archive could not be opened, why a Vorbis file could not be r
 on). It is replaced in every run, so run again with `log = true` when the problem happens.
 `log_file` sets another path. The log has the paths of your files, so read it before you share
 it. The console output does not change.
+
+The log also says how many threads the computer has, how many this program may use, and how many
+the run really uses. At the end of a run, the log is packed in a `tar.gz` with the same name
+(`packsquash-debug-NAME.tar.gz`). A part of a schedule has its number in the name of its log
+(`packsquash-debug-NAME.part-1.log`), so parts with the same input do not overwrite each other's
+logs, and the log says how many parts run together and how many threads the schedule gave to the
+part. A schedule packs the logs of all its parts, the schedule file and a summary (the exit code,
+the time and the threads of each part) in `packsquash-schedule-1.tar.gz`, next to the log of the
+first part. The next schedule makes `packsquash-schedule-2.tar.gz`, so nothing is overwritten. There
+is no option to copy the console to a file, because the log already has every message of the
+console, and more.
 
 ## Common problems
 

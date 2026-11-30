@@ -48,7 +48,8 @@ const GOOD: Color = Color::from_hex(0x4cc26a);
 
 const SIDE: i32 = 210;
 const BAR: i32 = 68;
-const HEAD: i32 = 108;
+const HEAD_PLAIN: i32 = 170;
+const HEAD_SCHEDULE: i32 = 108;
 const PAD: i32 = 28;
 const CONTROL: i32 = 300;
 const SETTINGS_FILE: usize = TABS.len();
@@ -76,6 +77,7 @@ struct Run {
 	queue: VecDeque<usize>,
 	armed: Option<Instant>,
 	frozen: Option<Instant>,
+	text: String,
 	failed: Vec<usize>
 }
 
@@ -640,7 +642,7 @@ fn refresh(ui: &Rc<Ui>) {
 
 		let mut schedule_button = ui.schedule_button.clone();
 
-		schedule_button.resize(left, 14, 150, 32);
+		schedule_button.resize(left, 14, 450, 96);
 		show_if(&mut schedule_button, !on);
 
 		let right = w - PAD;
@@ -934,6 +936,7 @@ fn schedule_run(ui: &Rc<Ui>) {
 			queue: ids.into(),
 			armed: None,
 			frozen: None,
+			text: parsed.source,
 			failed: Vec::new()
 		});
 	}
@@ -1028,6 +1031,14 @@ fn tick_schedule(ui: &Rc<Ui>) {
 		}
 
 		if run.queue.is_empty() && run.runner.is_idle() {
+			let history = run.runner.take_history();
+
+			crate::log_archive::pack_schedule(
+				&history,
+				&run.text,
+				run.runner.slots(),
+				run.runner.computer_threads()
+			);
 			finished = Some(std::mem::take(&mut run.failed));
 		}
 	}
@@ -1240,10 +1251,19 @@ fn apply_text(ui: &Rc<Ui>, text: &str) {
 	changed(ui);
 }
 
+/// The height of the top of the window. The big Schedule button needs more room than the tabs.
+fn head(ui: &Rc<Ui>) -> i32 {
+	if ui.plan.borrow().on() {
+		HEAD_SCHEDULE
+	} else {
+		HEAD_PLAIN
+	}
+}
+
 fn place(ui: &Rc<Ui>, warning_lines: i32) {
 	let (w, h) = (ui.window.w(), ui.window.h());
 	let x = SIDE + PAD;
-	let top = HEAD + 40;
+	let top = head(ui) + 40;
 	let warning_height = warning_lines.max(1) * 16 + 8;
 	let mut warnings = ui.warnings.clone();
 	let mut toml = ui.toml.clone();
@@ -1257,7 +1277,10 @@ fn place(ui: &Rc<Ui>, warning_lines: i32) {
 
 	// Resizing the editor while the person types makes FLTK draw the caret twice, so it is only
 	// resized when its place really changed
+	let mut moved = false;
+
 	if (warnings.x(), warnings.y(), warnings.w(), warnings.h()) != warnings_box {
+		moved = true;
 		warnings.resize(
 			warnings_box.0,
 			warnings_box.1,
@@ -1268,6 +1291,13 @@ fn place(ui: &Rc<Ui>, warning_lines: i32) {
 
 	if (toml.x(), toml.y(), toml.w(), toml.h()) != toml_box {
 		toml.resize(toml_box.0, toml_box.1, toml_box.2, toml_box.3);
+		moved = true;
+	}
+
+	// FLTK does not clear the place that a widget left, which leaves a copy of its first line and of
+	// its caret behind, so the whole window is drawn again when the editor really moved
+	if moved {
+		ui.window.clone().redraw();
 	}
 }
 
@@ -1280,12 +1310,14 @@ fn layout(ui: &Rc<Ui>) {
 	let mut all = ui.all.clone();
 	let mut all_label = ui.all_label.clone();
 
-	title.resize(SIDE + PAD, 58, 400, 32);
-	badge.resize(w - PAD - 360, 66, 360, 20);
-	scroll.resize(SIDE, HEAD, w - SIDE, h - HEAD - BAR);
-	all.resize(SIDE + PAD, HEAD + 4, 42, 22);
-	all_label.resize(SIDE + PAD + 54, HEAD + 6, 400, 18);
-	ui.position.clone().resize(w - PAD - 160, HEAD + 6, 160, 18);
+	let head = head(ui);
+
+	title.resize(SIDE + PAD, head - 50, 400, 32);
+	badge.resize(w - PAD - 360, head - 42, 360, 20);
+	scroll.resize(SIDE, head, w - SIDE, h - head - BAR);
+	all.resize(SIDE + PAD, head + 4, 42, 22);
+	all_label.resize(SIDE + PAD + 54, head + 6, 400, 18);
+	ui.position.clone().resize(w - PAD - 160, head + 6, 160, 18);
 
 	let on = ui.plan.borrow().on();
 	let y = h - BAR + 26;
@@ -2045,13 +2077,13 @@ pub fn run(options_file: Option<&str>) -> Option<i32> {
 		nav.push(button);
 	}
 
-	let mut title = label_bold(SIDE + PAD, 58, 400, 32, "", 22, TEXT);
-	let mut badge = label(0, 66, 360, 20, "", 12, WARNING);
+	let mut title = label_bold(SIDE + PAD, HEAD_PLAIN - 50, 400, 32, "", 22, TEXT);
+	let mut badge = label(0, HEAD_PLAIN - 42, 360, 20, "", 12, WARNING);
 
 	badge.set_align(Align::Inside | Align::Right | Align::Top);
 	title.set_label_font(Font::HelveticaBold);
 
-	let mut scroll = Scroll::new(SIDE, HEAD, 910, 600, None);
+	let mut scroll = Scroll::new(SIDE, HEAD_PLAIN, 910, 600, None);
 
 	scroll.set_frame(FrameType::FlatBox);
 	scroll.set_color(BLACK);
@@ -2059,22 +2091,22 @@ pub fn run(options_file: Option<&str>) -> Option<i32> {
 	style_scrollbar(&mut scroll);
 	scroll.end();
 
-	let all = toggle(SIDE + PAD, HEAD + 4, false);
+	let all = toggle(SIDE + PAD, HEAD_PLAIN + 4, false);
 	let all_label = label(
 		SIDE + PAD + 54,
-		HEAD + 6,
+		HEAD_PLAIN + 6,
 		400,
 		18,
 		"Write every option, not only the changed ones",
 		13,
 		TEXT
 	);
-	let mut position = label(SIDE + PAD + 700, HEAD + 6, 120, 18, "", 12, MUTED);
+	let mut position = label(SIDE + PAD + 700, HEAD_PLAIN + 6, 120, 18, "", 12, MUTED);
 
 	position.set_align(Align::Inside | Align::Right | Align::Top);
 
-	let warnings = label(SIDE + PAD, HEAD + 40, 600, 16, "", 12, WARNING);
-	let mut toml = TextEditor::new(SIDE + PAD, HEAD + 80, 800, 400, None);
+	let warnings = label(SIDE + PAD, HEAD_PLAIN + 40, 600, 16, "", 12, WARNING);
+	let mut toml = TextEditor::new(SIDE + PAD, HEAD_PLAIN + 80, 800, 400, None);
 
 	style_display(&mut toml, Font::Courier);
 	toml.set_cursor_color(TEXT);
@@ -2101,8 +2133,8 @@ pub fn run(options_file: Option<&str>) -> Option<i32> {
 	];
 	let mut pause = flat(0, 0, 76, 30, "Pause", FIELD, TEXT);
 	pause.deactivate();
-	let mut schedule_button = flat(0, 0, 150, 32, "Schedule", ACCENT, BLACK);
-	schedule_button.set_label_size(14);
+	let mut schedule_button = flat(0, 0, 450, 96, "Schedule", ACCENT, BLACK);
+	schedule_button.set_label_size(40);
 	let tab_buttons: Vec<Button> = (0..MAX_PARTS)
 		.map(|_| {
 			let mut button = Button::new(0, 0, 104, 32, None);
