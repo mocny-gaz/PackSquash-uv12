@@ -48,7 +48,9 @@ const GOOD: Color = Color::from_hex(0x4cc26a);
 
 const SIDE: i32 = 210;
 const BAR: i32 = 68;
-const HEAD_PLAIN: i32 = 170;
+const HEAD_PLAIN: i32 = 140;
+const SCHED_W: i32 = 270;
+const SCHED_H: i32 = 64;
 const HEAD_SCHEDULE: i32 = 108;
 const PAD: i32 = 28;
 const CONTROL: i32 = 300;
@@ -642,7 +644,7 @@ fn refresh(ui: &Rc<Ui>) {
 
 		let mut schedule_button = ui.schedule_button.clone();
 
-		schedule_button.resize(left, 14, 450, 96);
+		schedule_button.resize(left, 14, SCHED_W, SCHED_H);
 		show_if(&mut schedule_button, !on);
 
 		let right = w - PAD;
@@ -2133,8 +2135,8 @@ pub fn run(options_file: Option<&str>) -> Option<i32> {
 	];
 	let mut pause = flat(0, 0, 76, 30, "Pause", FIELD, TEXT);
 	pause.deactivate();
-	let mut schedule_button = flat(0, 0, 450, 96, "Schedule", ACCENT, BLACK);
-	schedule_button.set_label_size(40);
+	let mut schedule_button = flat(0, 0, SCHED_W, SCHED_H, "Schedule", ACCENT, BLACK);
+	schedule_button.set_label_size(22);
 	let tab_buttons: Vec<Button> = (0..MAX_PARTS)
 		.map(|_| {
 			let mut button = Button::new(0, 0, 104, 32, None);
