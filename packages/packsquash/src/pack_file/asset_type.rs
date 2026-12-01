@@ -919,7 +919,11 @@ pub fn tweak_asset_types_mask_from_global_options(
 	}
 
 	#[cfg(feature = "optifine")]
-	if !global_options.allow_mods.contains(MinecraftMod::Optifine) {
+	if !global_options
+		.optimise_mods
+		.mods()
+		.contains(MinecraftMod::Optifine)
+	{
 		asset_types_mask -= PackFileAssetType::OptifineCustomEntityModel
 			| PackFileAssetType::OptifineCustomEntityModelWithComments
 			| PackFileAssetType::OptifineCustomEntityModelPart
@@ -934,7 +938,8 @@ pub fn tweak_asset_types_mask_from_global_options(
 
 	#[cfg(feature = "mtr3")]
 	if !global_options
-		.allow_mods
+		.optimise_mods
+		.mods()
 		.contains(MinecraftMod::MinecraftTransitRailway3)
 	{
 		asset_types_mask -= PackFileAssetType::Mtr3CustomTrainModel

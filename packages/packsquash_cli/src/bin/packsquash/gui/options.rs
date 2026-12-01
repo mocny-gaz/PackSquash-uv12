@@ -93,12 +93,12 @@ pub const OPTIONS: [Opt; 70] = [
 		table: None
 	},
 	Opt {
-		key: "allow_mods",
+		key: "optimise_mods",
 		tab: 0,
 		kind: Kind::Multi,
-		default: "",
-		hint: "Keep files that only these mods use",
-		choices: &["OptiFine", "Minecraft Transit Railway 3"],
+		default: "auto",
+		hint: "Mods whose files get their own optimizations. auto looks at the folders of the pack",
+		choices: &["auto", "OptiFine", "Minecraft Transit Railway 3"],
 		range: (None, None),
 		table: None
 	},
@@ -238,6 +238,16 @@ pub const OPTIONS: [Opt; 70] = [
 		kind: Kind::Bool,
 		default: "false",
 		hint: "Leave out OptiFine entries that are not connected to anything. Not for packs that are still being made",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "inline_functions",
+		tab: 1,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Replace calls to one command functions with the command and leave those functions out. Not for functions that other packs call",
 		choices: &[],
 		range: (None, None),
 		table: None

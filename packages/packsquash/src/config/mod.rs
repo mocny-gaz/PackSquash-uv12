@@ -216,7 +216,7 @@ pub struct GlobalOptions {
 	/// legacy or too new files for the targeted Minecraft version, but it might be not desirable
 	/// sometimes.
 	///
-	/// If you want PackSquash to include every pack file it recognizes and is enabled in `allow_mods`
+	/// If you want PackSquash to include every pack file it recognizes and is enabled in `optimise_mods`
 	/// no matter what, set this option to `false`. Otherwise, leave it set to `true` to let it
 	/// exclude files that are known to be not relevant.
 	///
@@ -290,7 +290,7 @@ pub struct GlobalOptions {
 	/// enabled, PackSquash leaves those unused images out of the result ZIP file. If the pack has
 	/// no OptiFine custom sky entries at all, no image is considered unused.
 	///
-	/// This option has no effect unless `allow_mods` contains OptiFine.
+	/// This option has no effect unless `optimise_mods` contains OptiFine.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -308,7 +308,7 @@ pub struct GlobalOptions {
 	/// sky entry in another directory mentions its file name, as the entry may refer to another
 	/// image.
 	///
-	/// This option has no effect unless `allow_mods` contains OptiFine.
+	/// This option has no effect unless `optimise_mods` contains OptiFine.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -333,7 +333,7 @@ pub struct GlobalOptions {
 	/// added later, its entry is gone, and the work of adding it back is lost. It does not know
 	/// about images that other packs provide either.
 	///
-	/// This option has no effect unless `allow_mods` contains OptiFine.
+	/// This option has no effect unless `optimise_mods` contains OptiFine.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -349,13 +349,20 @@ pub struct GlobalOptions {
 	/// another pack can provide are kept. Do not use it on a pack that is still being made: a file that is added later
 	/// is not used by the entries that were left out.
 	///
-	/// This option has no effect unless `allow_mods` contains OptiFine.
+	/// This option has no effect unless `optimise_mods` contains OptiFine.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
 	#[doc(cfg(feature = "optifine"))]
 	#[serde(rename = "optifine_unused", alias = "skip_unused_optifine_entries")]
 	pub skip_unused_optifine_entries: bool,
+	/// If `true`, PackSquash replaces the calls to data pack functions that have a single command with that
+	/// command, and leaves the functions out of the pack. A function is only inlined when it is not a macro,
+	/// it is not in a function tag, and every mention of it in the pack is a call that PackSquash can replace.
+	/// Other data packs, command blocks, structures and players that call a function that is left out will fail.
+	///
+	/// **Default value**: `false`
+	pub inline_functions: bool,
 	/// If PackSquash can not optimize a file, because the file is not what its extension says (like an `.ogg`
 	/// file that does not have Vorbis audio), is damaged, or is not supported, it copies the file to the
 	/// result as it is, tells so, and goes on, instead of making the pack processing fail. This also
@@ -381,14 +388,19 @@ pub struct GlobalOptions {
 		alias = "include_unrecognized_asset_files"
 	)]
 	pub include_unrecognized_asset_files: bool,
-	/// PackSquash supports pack files added by mods, but, in the interest of keeping its output as
-	/// lean as possible by default, you should indicate what mods do you want to support and include
-	/// in the result ZIP file.
+	/// PackSquash supports pack files added by mods. Every folder of `assets` besides `minecraft`
+	/// is another mod, and its files are optimized in the usual way. The mods listed here also get
+	/// their own special optimizations, for the files that only they read. `auto` makes PackSquash
+	/// look at the folders of the pack, and optimize the mods that it finds there. An array of mods
+	/// replaces that, and an empty array means that only the vanilla files are optimized.
 	///
-	/// **Default value**: empty set (do not add any mod-specific files)
+	/// This option was called `optimise_mods` in the past, and that name still works.
+	///
+	/// **Default value**: [OptimiseMods::Auto]
 	#[cfg(any(feature = "optifine", feature = "mtr3"))]
 	#[doc(cfg(any(feature = "optifine", feature = "mtr3")))]
-	pub allow_mods: EnumSet<MinecraftMod>,
+	#[serde(alias = "allow_mods")]
+	pub optimise_mods: OptimiseMods,
 	/// The output file path where the result ZIP will be written to. This path must not point to a
 	/// folder.
 	///
@@ -467,8 +479,9 @@ impl Default for GlobalOptions {
 			skip_optifine_sky_entries_with_missing_images: false,
 			#[cfg(feature = "optifine")]
 			skip_unused_optifine_entries: false,
+			inline_functions: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
-			allow_mods: EnumSet::empty(),
+			optimise_mods: OptimiseMods::Auto,
 			threads: hardware_threads,
 			output_file_path: PathBuf::from("pack.zip"),
 			// In MiB. By default, half of available memory / (hardware threads + 1 for the output ZIP)
@@ -703,6 +716,77 @@ impl MinecraftQuirk {
 			Self::OggObfuscationIncompatibility => "ogg_obfuscation_incompatibility",
 			Self::PngObfuscationIncompatibility => "png_obfuscation_incompatibility"
 		}
+	}
+}
+
+/// The mods whose files PackSquash optimizes in a special way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(any(feature = "optifine", feature = "mtr3"))]
+#[doc(cfg(any(feature = "optifine", feature = "mtr3")))]
+pub enum OptimiseMods {
+	/// Look at the folders of the pack to find the mods that it uses.
+	Auto,
+	/// Exactly these mods, no matter what the folders of the pack are.
+	Only(EnumSet<MinecraftMod>)
+}
+
+#[cfg(any(feature = "optifine", feature = "mtr3"))]
+impl OptimiseMods {
+	/// The mods that this value chooses. Before the pack is looked at, `Auto` chooses none.
+	pub fn mods(self) -> EnumSet<MinecraftMod> {
+		match self {
+			Self::Auto => EnumSet::empty(),
+			Self::Only(mods) => mods
+		}
+	}
+}
+
+#[cfg(any(feature = "optifine", feature = "mtr3"))]
+impl Serialize for OptimiseMods {
+	fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		match self {
+			Self::Auto => serializer.serialize_str("auto"),
+			Self::Only(mods) => mods.serialize(serializer)
+		}
+	}
+}
+
+#[cfg(any(feature = "optifine", feature = "mtr3"))]
+impl<'de> Deserialize<'de> for OptimiseMods {
+	fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		use serde::de::{Error, SeqAccess, Unexpected, Visitor, value::StrDeserializer};
+
+		struct ModsVisitor;
+
+		impl<'de> Visitor<'de> for ModsVisitor {
+			type Value = OptimiseMods;
+
+			fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+				formatter.write_str("'auto' or an array of mod names")
+			}
+
+			fn visit_str<E: Error>(self, value: &str) -> Result<OptimiseMods, E> {
+				if value == "auto" {
+					Ok(OptimiseMods::Auto)
+				} else {
+					Err(E::invalid_value(Unexpected::Str(value), &self))
+				}
+			}
+
+			fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<OptimiseMods, A::Error> {
+				let mut mods = EnumSet::empty();
+
+				while let Some(name) = seq.next_element::<String>()? {
+					mods.insert(MinecraftMod::deserialize(
+						StrDeserializer::<A::Error>::new(&name)
+					)?);
+				}
+
+				Ok(OptimiseMods::Only(mods))
+			}
+		}
+
+		deserializer.deserialize_any(ModsVisitor)
 	}
 }
 

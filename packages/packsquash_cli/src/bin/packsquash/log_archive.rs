@@ -118,7 +118,7 @@ pub fn pack_schedule(
 
 			let mut files = vec![
 				("summary.txt".to_string(), summary_path),
-				("schedule.toml".to_string(), schedule_path)
+				("schedule.toml".to_string(), schedule_path),
 			];
 
 			for (number, path) in logs {

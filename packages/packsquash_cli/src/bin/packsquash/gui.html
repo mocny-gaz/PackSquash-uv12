@@ -79,7 +79,7 @@ const O=[
 ["zip_comment",0,"s","","Comment stored in the ZIP"],
 ["log",0,"b",false,"Write a very detailed debug log file to send when something goes wrong"],
 ["log_file",0,"s","","Where the debug log goes. Blank: packsquash-debug.log next to the options file"],
-["allow_mods",0,"m",[],"Keep files that only these mods use",["OptiFine","Minecraft Transit Railway 3"]],
+["optimise_mods",0,"m",[],"Mods whose files get their own optimizations. With none chosen, PackSquash looks at the folders of the pack",["OptiFine","Minecraft Transit Railway 3"]],
 ["skip_pack_icon",0,"b",false,"Leave pack.png out"],
 ["validate_pack_metadata_file",0,"b",true,"Check pack.mcmeta"],
 ["fix_pack_metadata",0,"b",true,"Repair pack.mcmeta when it fails the checks"],
@@ -94,6 +94,7 @@ const O=[
 ["optifine_sky_merge",1,"b",false,"Store identical OptiFine sky images once"],
 ["optifine_sky_fix",1,"b",false,"Drop OptiFine sky entries whose image is missing. Not for packs still being made"],
 ["optifine_unused",1,"b",false,"Leave out OptiFine entries that are not connected to anything. Not for packs that are still being made"],
+["inline_functions",1,"b",false,"Replace calls to one command functions with the command and leave those functions out. Not for functions that other packs call"],
 ["mcchanges_download",1,"b",true,"Find or download the mcchanges jar when mcchanges_path is not set. False turns it off"],
 ["mcchanges_nowifi",1,"b",false,"Only search for the mcchanges jar, without the network"],
 ["keep_unknown_files",1,"b",false,"Keep every file in a folder of assets, even if PackSquash does not know it (for mods)"],
@@ -173,7 +174,7 @@ function build(){
  if(V.work_around_minecraft_quirks.length&&V.automatic_minecraft_quirks_detection)w.push("work_around_minecraft_quirks is ignored while automatic_minecraft_quirks_detection is on");
  if(V.bulk_input_directory&&V.pack_directory)w.push("Bulk mode is on: pack_directory and output_file_path are ignored");
  if(V.optifine_sky_fix)w.push("optifine_sky_fix: do not use it on a pack that is still being made. If an image is added later, its sky entry is gone");
- if(V.optifine_sky_fix&&!V.allow_mods.includes("OptiFine"))w.push("optifine_sky_fix does nothing unless allow_mods has OptiFine");
+ 
  if(V.log_file&&!V.log)w.push("log_file is set, but log is off. PackSquash stops with an error. Turn log on");
  if(V.zip_compression_iterations>100)w.push("More than 100 Zopfli passes is very slow");
  if(V.bulk_overwrite&&!V.bulk_backup)w.push("Overwrite without backup: the original packs are lost");

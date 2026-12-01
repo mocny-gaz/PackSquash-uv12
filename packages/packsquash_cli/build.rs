@@ -23,7 +23,7 @@ fn main() {
 		match git_version {
 			Some(git_version) => git_version.lines().next().unwrap().into(),
 			None => format!(
-				"v{}{}",
+				"UV12-{}{}",
 				env!("CARGO_PKG_VERSION"),
 				option_env!("CARGO_PRIMARY_PACKAGE")
 					.map(|_| "-custom")

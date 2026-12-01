@@ -85,7 +85,8 @@ fn jilchu_chronos_micro_pack<M: Measurement + 'static>(
 					{
 						let mut global_options = GlobalOptions::default();
 
-						global_options.allow_mods = EnumSet::all();
+						global_options.optimise_mods =
+							packsquash::config::OptimiseMods::Only(EnumSet::all());
 
 						global_options
 					},
@@ -113,7 +114,8 @@ fn aiamded_breadstick_micro_pack<M: Measurement + 'static>(
 					{
 						let mut global_options = GlobalOptions::default();
 
-						global_options.allow_mods = EnumSet::all();
+						global_options.optimise_mods =
+							packsquash::config::OptimiseMods::Only(EnumSet::all());
 
 						global_options
 					},

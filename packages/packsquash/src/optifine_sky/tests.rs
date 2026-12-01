@@ -216,9 +216,11 @@ fn squash_sky(
 		..GlobalOptions::default()
 	};
 	global_options.zip_compression_iterations = 1;
-	if allow_optifine {
-		global_options.allow_mods = MinecraftMod::Optifine.into();
-	}
+	global_options.optimise_mods = crate::config::OptimiseMods::Only(if allow_optifine {
+		MinecraftMod::Optifine.into()
+	} else {
+		enumset::EnumSet::empty()
+	});
 
 	let (sender, mut receiver) = tokio::sync::mpsc::channel(64);
 

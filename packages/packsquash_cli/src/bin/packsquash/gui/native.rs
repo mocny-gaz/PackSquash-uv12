@@ -126,6 +126,7 @@ struct Ui {
 	use_cli: Cell<bool>,
 	test: Cell<Option<i32>>,
 	plan: RefCell<Plan>,
+	optifine_widgets: RefCell<Vec<(fltk::widget::Widget, Option<Color>)>>,
 	pause: Button,
 	pausing: Cell<bool>,
 	paused_shown: Cell<bool>,
@@ -232,15 +233,20 @@ fn toggle(x: i32, y: i32, on: bool) -> ToggleButton {
 		let (x, y, w, h) = (toggle.x(), toggle.y(), toggle.w(), toggle.h());
 
 		draw::draw_rect_fill(x, y, w, h, BLACK);
-		draw::set_draw_color(if toggle.value() {
-			ACCENT
-		} else {
-			Color::from_hex(0x303030)
+		draw::set_draw_color(match (toggle.value(), toggle.active()) {
+			(true, true) => ACCENT,
+			(true, false) => Color::from_hex(0x2c3b4a),
+			(false, _) => Color::from_hex(0x303030)
 		});
 		draw::draw_pie(x, y, h, h, 0.0, 360.0);
 		draw::draw_pie(x + w - h, y, h, h, 0.0, 360.0);
 		draw::draw_rectf(x + h / 2, y, w - h, h);
-		draw::set_draw_color(if toggle.value() { BLACK } else { TEXT });
+		draw::set_draw_color(match (toggle.value(), toggle.active()) {
+			(true, true) => BLACK,
+			(true, false) => Color::from_hex(0x15202b),
+			(false, true) => TEXT,
+			(false, false) => Color::from_hex(0x666666)
+		});
 
 		let knob = h - 8;
 		let left = if toggle.value() { x + w - h + 4 } else { x + 4 };
@@ -371,6 +377,8 @@ fn show_badge(ui: &Rc<Ui>) {
 	if ui.page.get() == SETTINGS_FILE {
 		show_warnings(ui);
 	}
+
+	apply_mods(ui);
 }
 
 /// The time of a part that was not edited in this window.
@@ -1430,6 +1438,7 @@ fn build_rows(ui: &Rc<Ui>) {
 	let mut y = scroll.y() + 8;
 
 	ui.width.set(ui.window.w());
+	ui.optifine_widgets.borrow_mut().clear();
 	scroll.clear();
 	scroll.begin();
 
@@ -1495,12 +1504,43 @@ fn build_rows(ui: &Rc<Ui>) {
 			last_table = option.table;
 		}
 
+		let start = y;
+
 		y = build_row(ui, &scroll, index, y, width, label_width);
+
+		if option.key.contains("optifine") {
+			for position in 0..scroll.children() {
+				if let Some(widget) = scroll.child(position)
+					&& (start..y).contains(&widget.y())
+				{
+					ui.optifine_widgets.borrow_mut().push((widget, None));
+				}
+			}
+		}
 	}
 
 	anchor(scroll.x(), y + 12);
 	scroll.end();
 	scroll.redraw();
+	apply_mods(ui);
+}
+
+/// Greys the OptiFine options when `optimise_mods` leaves OptiFine out. They are not written then.
+fn apply_mods(ui: &Rc<Ui>) {
+	let off = ui.model.borrow().optifine_off();
+
+	for (widget, saved) in ui.optifine_widgets.borrow_mut().iter_mut() {
+		if off && saved.is_none() {
+			*saved = Some(widget.label_color());
+			widget.set_label_color(Color::from_hex(0x4a4a4a));
+			widget.deactivate();
+			widget.redraw();
+		} else if !off && let Some(color) = saved.take() {
+			widget.set_label_color(color);
+			widget.activate();
+			widget.redraw();
+		}
+	}
 }
 
 fn wire_input<I: InputExt + 'static>(
@@ -1630,6 +1670,7 @@ fn build_row(
 		}
 		Kind::Multi => {
 			let mut row = y;
+			let switches: Rc<RefCell<Vec<(&'static str, ToggleButton)>>> = Rc::default();
 
 			for item in option.choices {
 				let mut switch = toggle(
@@ -1644,10 +1685,29 @@ fn build_row(
 
 				label(right + 52, row + 2, CONTROL - 52, 20, item, 12, TEXT);
 
+				switches.borrow_mut().push((*item, switch.clone()));
+
 				let (ui, mut key, paint, item) = (ui.clone(), key.clone(), paint.clone(), *item);
+				let switches = switches.clone();
 
 				switch.set_callback(move |switch| {
 					ui.model.borrow_mut().set_item(index, item, switch.value());
+
+					for (name, other) in switches.borrow().iter() {
+						let mut other = other.clone();
+						let on = ui
+							.model
+							.borrow()
+							.items(index)
+							.iter()
+							.any(|chosen| chosen == name);
+
+						if other.value() != on {
+							other.set_value(on);
+							other.redraw();
+						}
+					}
+
 					(*paint)(&mut key);
 					changed(&ui);
 				});
@@ -2209,6 +2269,7 @@ pub fn run(options_file: Option<&str>) -> Option<i32> {
 		use_cli: Cell::new(false),
 		test: Cell::new(None),
 		plan: RefCell::new(Plan::default()),
+		optifine_widgets: RefCell::new(Vec::new()),
 		pause,
 		pausing: Cell::new(false),
 		paused_shown: Cell::new(false),

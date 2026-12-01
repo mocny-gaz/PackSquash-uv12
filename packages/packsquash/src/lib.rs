@@ -31,6 +31,7 @@ use tokio::{fs::File, io::AsyncRead, runtime::Builder};
 use bedrock_pack::{BedrockFileKind, BedrockManifestError};
 use config::ProcessedSquashOptions;
 use debug_log::{detail, detail_error, error_chain};
+use function_inliner::FunctionInliner;
 use mcchanges::{LanguageFileReduction, McChanges, McChangesError, VersionDetection};
 #[cfg(feature = "optifine")]
 use optifine_sky::SkyImageOptimizer;
@@ -68,11 +69,14 @@ mod buffered_async_spooled_temp_file;
 #[cfg(test)]
 mod copy_as_is_tests;
 mod debug_log;
+mod function_inliner;
 mod mcchanges;
 #[cfg(feature = "optifine")]
 mod optifine_sky;
 #[cfg(feature = "optifine")]
 mod optifine_unused;
+#[cfg(test)]
+mod optimise_mods_tests;
 mod pack_file;
 mod pack_metadata;
 mod squash_zip;
@@ -88,6 +92,38 @@ pub struct PackSquasher;
 
 #[cfg(test)]
 static TEST_RUN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The mods that a pack uses, found by the folders that they read, with their names and folders.
+#[cfg(any(feature = "optifine", feature = "mtr3"))]
+fn found_mods(
+	vfs: &impl vfs::VirtualFileSystem,
+	pack_directory: &std::path::Path
+) -> Vec<(config::MinecraftMod, &'static str, &'static str)> {
+	let has = |folder: &str| {
+		vfs.file_type(pack_directory.join(folder))
+			.is_ok_and(|file_type| file_type.is_dir())
+	};
+	let mut found = Vec::new();
+
+	#[cfg(feature = "optifine")]
+	for folder in ["assets/minecraft/optifine", "assets/minecraft/mcpatcher"] {
+		if has(folder) {
+			found.push((config::MinecraftMod::Optifine, "OptiFine", folder));
+			break;
+		}
+	}
+
+	#[cfg(feature = "mtr3")]
+	if has("assets/mtr") {
+		found.push((
+			config::MinecraftMod::MinecraftTransitRailway3,
+			"Minecraft Transit Railway 3",
+			"assets/mtr"
+		));
+	}
+
+	found
+}
 
 impl PackSquasher {
 	/// Creates a new [`PackSquasher`] struct that will squash packs.
@@ -386,6 +422,42 @@ impl PackSquasher {
 			}
 		}
 
+		#[cfg(any(feature = "optifine", feature = "mtr3"))]
+		if options_holder.options.global_options.optimise_mods == config::OptimiseMods::Auto {
+			let found = if is_bedrock {
+				Vec::new()
+			} else {
+				found_mods(&vfs, &options_holder.options.pack_directory)
+			};
+			let mods = found
+				.iter()
+				.fold(EnumSet::empty(), |mods, (found, ..)| mods | *found);
+			let text = if found.is_empty() {
+				"optimise_mods is auto, and the pack has no folder of a supported mod, so only the vanilla files are optimized".to_string()
+			} else {
+				format!(
+					"optimise_mods is auto, and it found {}",
+					found
+						.iter()
+						.map(|(_, name, folder)| format!("{name} (the folder {folder})"))
+						.collect::<Vec<_>>()
+						.join(", ")
+				)
+			};
+
+			detail!("{text}");
+
+			if let Some(pack_file_status_sender) = &pack_file_status_sender {
+				runtime
+					.block_on(
+						pack_file_status_sender.send(PackSquasherStatus::Notice(Cow::Owned(text)))
+					)
+					.ok();
+			}
+
+			options_holder.options.global_options.optimise_mods = config::OptimiseMods::Only(mods);
+		}
+
 		let vfs = Arc::new(vfs);
 		let asset_type_matcher = Arc::new(PackFileAssetTypeMatcher::new(
 			tweak_asset_types_mask_from_global_options(
@@ -481,7 +553,8 @@ impl PackSquasher {
 			(!is_bedrock
 				&& (skip_unused_images || merge_identical_images || skip_missing_image_entries)
 				&& global_options
-					.allow_mods
+					.optimise_mods
+					.mods()
 					.contains(config::MinecraftMod::Optifine))
 			.then(|| {
 				runtime.block_on(SkyImageOptimizer::scan(
@@ -505,7 +578,8 @@ impl PackSquasher {
 			(!is_bedrock
 				&& global_options.skip_unused_optifine_entries
 				&& global_options
-					.allow_mods
+					.optimise_mods
+					.mods()
 					.contains(config::MinecraftMod::Optifine))
 			.then(|| {
 				runtime.block_on(OptifineUnused::scan(
@@ -524,6 +598,35 @@ impl PackSquasher {
 			(&optifine_unused, &pack_file_status_sender)
 		{
 			for notice in optifine_unused.notices() {
+				runtime
+					.block_on(
+						pack_file_status_sender
+							.send(PackSquasherStatus::Notice(Cow::Owned(notice.clone())))
+					)
+					.ok();
+			}
+		}
+
+		let function_inliner = (!is_bedrock
+			&& options_holder.options.global_options.inline_functions)
+			.then(|| {
+				runtime.block_on(FunctionInliner::scan(
+					&*vfs,
+					&options_holder.options.pack_directory,
+					IteratorTraversalOptions {
+						ignore_system_and_hidden_files: options_holder
+							.options
+							.global_options
+							.ignore_system_and_hidden_files
+					}
+				))
+			})
+			.map(Arc::new);
+
+		if let (Some(function_inliner), Some(pack_file_status_sender)) =
+			(&function_inliner, &pack_file_status_sender)
+		{
+			for notice in function_inliner.notices() {
 				runtime
 					.block_on(
 						pack_file_status_sender
@@ -700,6 +803,7 @@ impl PackSquasher {
 				let vfs = Arc::clone(&vfs);
 				let mcchanges = mcchanges.clone();
 				let fixed_pack_meta = fixed_pack_meta.clone();
+				let function_inliner = function_inliner.clone();
 				#[cfg(feature = "optifine")]
 				let sky_image_optimizer = sky_image_optimizer.clone();
 				#[cfg(feature = "optifine")]
@@ -869,6 +973,34 @@ impl PackSquasher {
 						}
 
 						return;
+					}
+
+					if let Some(function_inliner) = &function_inliner {
+						let relative_path = pack_file_data.relative_path.as_str();
+
+						if let Some(skip_reason) = function_inliner.skip_reason(relative_path) {
+							detail!("{relative_path}: left out by inline_functions: {skip_reason}");
+
+							if let Some(tx) = pack_file_status_sender {
+								tx.send(PackSquasherStatus::PackFileProcessed(PackFileStatus {
+									path: pack_file_data.relative_path,
+									optimization_strategy: Cow::Borrowed(skip_reason),
+									optimization_error: None,
+									skipped: true,
+									intentionally_skipped: true
+								}))
+								.await
+								.ok();
+							}
+
+							return;
+						}
+
+						if !copy_as_is && let Some(rewritten) = function_inliner.rewritten(relative_path) {
+							detail!("{relative_path}: the calls to inlined functions are replaced by their commands");
+
+							file_data_override = Some(rewritten);
+						}
 					}
 
 					#[cfg(feature = "optifine")]

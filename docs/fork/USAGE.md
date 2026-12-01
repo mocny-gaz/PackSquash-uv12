@@ -86,9 +86,9 @@ The options that this fork adds:
 | `mcchanges_nowifi` | `false` | Only searches for the jar, without the network. |
 | `mcchanges_version` | not set, so **every version** | The game version to compare with. If it is not set or empty, each file is compared with the same file in every version that changed it. `auto` chooses the one best matching version. An error for any other path. |
 | `mcchanges_skip_lang` | `true` | Removes language lines that have the value of the game. Works only when `mcchanges_path` is set. |
-| `optifine_sky_unused` | `false` | Leaves out OptiFine sky images that no sky entry uses. Needs `allow_mods = ['OptiFine']`. |
-| `optifine_sky_merge` | `false` | Stores identical OptiFine sky images once. Needs `allow_mods = ['OptiFine']`. |
-| `optifine_sky_fix` | `false` | Leaves out OptiFine sky entries whose image is not in the pack. Needs `allow_mods = ['OptiFine']`. Not for packs that are still being made. |
+| `optifine_sky_unused` | `false` | Leaves out OptiFine sky images that no sky entry uses. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. |
+| `optifine_sky_merge` | `false` | Stores identical OptiFine sky images once. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. |
+| `optifine_sky_fix` | `false` | Leaves out OptiFine sky entries whose image is not in the pack. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. Not for packs that are still being made. |
 | `optifine_unused` | `false` | Leaves out OptiFine connected textures, custom items, animations, GUIs and colors entries whose files are missing, and unused connected textures tiles. Not for packs that are still being made. |
 | `pack_edition` | `'auto'` | `'auto'` treats a pack with `manifest.json` and no `pack.mcmeta` as a Bedrock Edition pack. Other values are `'java'` and `'bedrock'`. |
 | `copy_as_is` (file option) | `false` | When `true`, copies the files that match the glob exactly as they are. |
@@ -358,7 +358,7 @@ with automated tests, not in the game.
 Both options need OptiFine support:
 
 ```toml
-allow_mods = ['OptiFine']
+optimise_mods = ['OptiFine']
 optifine_sky_unused = true
 optifine_sky_merge = true
 ```
@@ -372,7 +372,7 @@ optifine_sky_merge = true
 A third option fixes the skies of finished packs:
 
 ```toml
-allow_mods = ['OptiFine']
+optimise_mods = ['OptiFine']
 optifine_sky_fix = true
 ```
 

@@ -70,7 +70,11 @@ impl Default for Model {
 				.iter()
 				.map(|option| {
 					if option.kind == Kind::Multi {
-						Value::Many(Vec::new())
+						Value::Many(if option.default.is_empty() {
+							Vec::new()
+						} else {
+							vec![option.default.to_string()]
+						})
 					} else {
 						Value::One(option.default.into())
 					}
@@ -105,7 +109,7 @@ impl Model {
 	}
 
 	pub fn set_item(&mut self, option: usize, item: &str, on: bool) {
-		let chosen = OPTIONS[option]
+		let mut chosen: Vec<String> = OPTIONS[option]
 			.choices
 			.iter()
 			.filter(|choice| {
@@ -117,6 +121,14 @@ impl Model {
 			})
 			.map(|choice| (*choice).to_string())
 			.collect();
+
+		if OPTIONS[option].key == "optimise_mods" {
+			if item == "auto" && on {
+				chosen = vec!["auto".to_string()];
+			} else if on {
+				chosen.retain(|choice| choice != "auto");
+			}
+		}
 
 		self.values[option] = Value::Many(chosen);
 	}
@@ -139,7 +151,13 @@ impl Model {
 		let definition = &OPTIONS[option];
 
 		match &self.values[option] {
-			Value::Many(items) => !items.is_empty(),
+			Value::Many(items) => {
+				if definition.default.is_empty() {
+					!items.is_empty()
+				} else {
+					items.iter().map(String::as_str).ne([definition.default])
+				}
+			}
 			Value::One(text) if text.is_empty() => false,
 			Value::One(text) => {
 				if matches!(definition.kind, Kind::Int | Kind::Float) {
@@ -155,6 +173,7 @@ impl Model {
 		let definition = &OPTIONS[option];
 
 		Some(match &self.values[option] {
+			Value::Many(items) if items.len() == 1 && items[0] == "auto" => quote("auto"),
 			Value::Many(items) => {
 				format!(
 					"[{}]",
@@ -187,6 +206,16 @@ impl Model {
 	}
 
 	/// Makes the options file. It has the changed options, or every option with `all`.
+	/// Tells if `optimise_mods` leaves OptiFine out, so its options are not used. With `auto`, the pack
+	/// decides when it is squashed, so the options stay.
+	pub fn optifine_off(&self) -> bool {
+		index_of("optimise_mods").is_some_and(|option| {
+			let items = self.items(option);
+
+			!(items.len() == 1 && items[0] == "auto") && !items.iter().any(|item| item == "OptiFine")
+		})
+	}
+
 	pub fn to_toml(&self, all: bool) -> String {
 		let bulk = self.bulk();
 		let prefix_hidden =
@@ -200,6 +229,10 @@ impl Model {
 			}
 
 			if option.key == "bulk_output_prefix" && prefix_hidden && !self.changed(index) {
+				continue;
+			}
+
+			if option.key.contains("optifine") && self.optifine_off() {
 				continue;
 			}
 
@@ -268,10 +301,6 @@ impl Model {
 
 		if flag("optifine_sky_fix") {
 			warnings.push("optifine_sky_fix: do not use it on a pack that is still being made. If an image is added later, its sky entry is gone".into());
-
-			if !items("allow_mods").iter().any(|item| item == "OptiFine") {
-				warnings.push("optifine_sky_fix does nothing unless allow_mods has OptiFine".into());
-			}
 		}
 
 		if !text("log_file").is_empty() && !flag("log") {
@@ -336,6 +365,11 @@ impl Model {
 		glob: Option<&str>,
 		unknown: &mut Vec<String>
 	) {
+		let key = if key == "allow_mods" {
+			"optimise_mods"
+		} else {
+			key
+		};
 		let Some(option) = index_of(key) else {
 			unknown.push(key.into());
 			return;
@@ -350,6 +384,9 @@ impl Model {
 			}
 			(Kind::Float, toml::Value::Integer(number)) => self.set_text(option, &number.to_string()),
 			(Kind::Text | Kind::Choice, toml::Value::String(text)) => self.set_text(option, text),
+			(Kind::Multi, toml::Value::String(text)) if text == "auto" => {
+				self.set_item(option, "auto", true);
+			}
 			(Kind::Multi, toml::Value::Array(items)) => {
 				for choice in definition.choices {
 					let on = items.iter().any(|item| item.as_str() == Some(choice));
@@ -440,12 +477,12 @@ mod tests {
 		set(&mut model, "image_data_compression_iterations", "7");
 		set(&mut model, "image_data_compression_iterations", "5");
 		set(&mut model, "color_quantization_target", "none");
-		model.set_item(index_of("allow_mods").unwrap(), "OptiFine", true);
+		model.set_item(index_of("optimise_mods").unwrap(), "OptiFine", true);
 		model.set_glob("png", "textures/**/*.png");
 
 		assert_eq!(
 			model.to_toml(false),
-			"pack_directory = 'C:\\my pack'\nlog = true\nallow_mods = ['OptiFine']\nzip_compression_iterations = 30\n\n['textures/**/*.png']\ncolor_quantization_target = 'none'\n"
+			"pack_directory = 'C:\\my pack'\nlog = true\noptimise_mods = ['OptiFine']\nzip_compression_iterations = 30\n\n['textures/**/*.png']\ncolor_quantization_target = 'none'\n"
 		);
 	}
 
@@ -454,7 +491,7 @@ mod tests {
 		let all = Model::default().to_toml(true);
 
 		assert!(all.contains("zip_compression_iterations = 20\n"));
-		assert!(all.contains("allow_mods = []\n"));
+		assert!(all.contains("optimise_mods = 'auto'\n"));
 		assert!(!all.contains("threads"));
 		assert!(!all.contains("= \n"));
 		assert!(all.parse::<toml::Table>().is_ok());
@@ -501,7 +538,7 @@ mod tests {
 			"shader_source_transformation_strategy",
 			"prettify"
 		);
-		model.set_item(index_of("allow_mods").unwrap(), "OptiFine", true);
+		model.set_item(index_of("optimise_mods").unwrap(), "OptiFine", true);
 		model.set_glob("shader", "**/*.fsh");
 
 		let text = model.to_toml(false);
@@ -548,5 +585,77 @@ mod tests {
 		set(&mut model, "bulk_backup", "false");
 
 		assert_eq!(model.warnings().len(), 2);
+	}
+
+	#[test]
+	fn optimise_mods_is_auto_until_a_mod_is_chosen() {
+		let mut model = Model::default();
+		let mods = index_of("optimise_mods").unwrap();
+
+		assert_eq!(model.items(mods), ["auto"]);
+		assert!(!model.changed(mods));
+		assert!(!model.to_toml(false).contains("optimise_mods"));
+		assert!(model.to_toml(true).contains("optimise_mods = 'auto'\n"));
+
+		model.set_item(mods, "OptiFine", true);
+
+		assert_eq!(model.items(mods), ["OptiFine"]);
+		assert!(
+			model
+				.to_toml(false)
+				.contains("optimise_mods = ['OptiFine']\n")
+		);
+
+		model.set_item(mods, "OptiFine", false);
+
+		assert!(model.items(mods).is_empty());
+		assert!(model.to_toml(false).contains("optimise_mods = []\n"));
+
+		model.set_item(mods, "Minecraft Transit Railway 3", true);
+		model.set_item(mods, "auto", true);
+
+		assert_eq!(model.items(mods), ["auto"]);
+	}
+
+	#[test]
+	fn the_optifine_options_are_not_written_when_optimise_mods_leaves_optifine_out() {
+		let mut model = Model::default();
+		let mods = index_of("optimise_mods").unwrap();
+
+		model.set_text(index_of("optifine_sky_fix").unwrap(), "true");
+
+		assert!(!model.optifine_off());
+		assert!(model.to_toml(false).contains("optifine_sky_fix = true"));
+
+		model.set_item(mods, "Minecraft Transit Railway 3", true);
+
+		assert!(model.optifine_off());
+		assert!(!model.to_toml(false).contains("optifine"));
+		assert!(!model.to_toml(true).contains("optifine"));
+
+		model.set_item(mods, "OptiFine", true);
+
+		assert!(!model.optifine_off());
+		assert!(model.to_toml(false).contains("optifine_sky_fix = true"));
+	}
+
+	#[test]
+	fn the_old_name_and_auto_are_imported() {
+		let mut model = Model::default();
+		let mods = index_of("optimise_mods").unwrap();
+
+		assert!(
+			model
+				.import("allow_mods = ['OptiFine']\n")
+				.unwrap()
+				.is_empty()
+		);
+		assert_eq!(model.items(mods), ["OptiFine"]);
+
+		assert!(model.import("optimise_mods = 'auto'\n").unwrap().is_empty());
+		assert_eq!(model.items(mods), ["auto"]);
+
+		assert!(model.import("optimise_mods = []\n").unwrap().is_empty());
+		assert!(model.items(mods).is_empty());
 	}
 }

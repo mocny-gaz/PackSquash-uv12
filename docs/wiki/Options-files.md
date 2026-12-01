@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **This document is for PackSquash version v0.5.0-fork.2**. Different versions may use
+> **This document is for PackSquash version UV12-0.2.1**. Different versions may use
 > incompatible sets of options. If you have to use an older version, something
 > that we don't recommend or support, please refer to the documentation
 > appropriate for that version:
@@ -22,7 +22,7 @@
   - [`automatic_minecraft_quirks_detection`](#automatic_minecraft_quirks_detection)
   - [`work_around_minecraft_quirks`](#work_around_minecraft_quirks)
   - [`automatic_asset_types_mask_detection`](#automatic_asset_types_mask_detection)
-  - [`allow_mods`](#allow_mods)
+  - [`optimise_mods`](#optimise_mods)
   - [`keep_unknown_files`](#keep_unknown_files)
   - [`copy_failed_files`](#copy_failed_files)
   - [`skip_pack_icon`](#skip_pack_icon)
@@ -39,6 +39,7 @@
   - [`optifine_sky_merge`](#optifine_sky_merge)
   - [`optifine_sky_fix`](#optifine_sky_fix)
   - [`optifine_unused`](#optifine_unused)
+  - [`inline_functions`](#inline_functions)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
   - [`bulk_input_directory`](#bulk_input_directory)
@@ -420,7 +421,7 @@ most circumstances and saves space if the pack contains legacy or too new files
 for the targeted Minecraft version, but it might be undesirable sometimes.
 
 If you want PackSquash to include every pack file it recognizes and is enabled
-in [`allow_mods`](#allow_mods) no matter what, set this option to `false`.
+in [`optimise_mods`](#optimise_mods) no matter what, set this option to `false`.
 Otherwise, leave it set to `true` to let it exclude files that are known to be
 not relevant.
 
@@ -437,19 +438,27 @@ Example:
 automatic_asset_types_mask_detection = true
 ```
 
-### `allow_mods`
+### `optimise_mods`
 
-**Type**: [Array](https://toml.io/en/v1.0.0#array) of
+**Type**: [String](https://toml.io/en/v1.0.0#string) (`'auto'`) or
+[Array](https://toml.io/en/v1.0.0#array) of
 [String](https://toml.io/en/v1.0.0#string)
 
-**Default value**: `[]` (empty array; skip all mod-specific files)
+**Default value**: `'auto'`
 
-PackSquash supports pack files that are only consumed by certain Minecraft mods,
-but, in the interest of optimizing packs as much as possible, it assumes that
-mod-specific files will not be used by the game by default and discards (skips)
-them from the generated ZIP file. This will break your pack unless you tell
-PackSquash about the involved mods via this option, whose value is a
-comma-separated list of mod identifiers. The following mods are supported:
+Every folder of `assets` besides `minecraft` is another mod, and PackSquash
+optimizes its files in the usual way. Some mods also get their own
+optimizations, for the files that only they read. This option says which mods
+get them:
+
+- `'auto'` looks at the folders of the pack and picks the mods that it finds
+  there. `assets/minecraft/optifine` or `assets/minecraft/mcpatcher` means
+  OptiFine, and `assets/mtr` means Minecraft Transit Railway 3. The log says
+  which mods it found and by which folder.
+- An array replaces `'auto'`, whatever the folders are. An empty array (`[]`)
+  means that only the vanilla files are optimized.
+
+The following mods are supported:
 
 - `OptiFine`: adds support for Java properties files used by several of its
   features (`.properties`) and Custom Entity Model files (`.jem`, `.jemc`,
@@ -462,8 +471,11 @@ comma-separated list of mod identifiers. The following mods are supported:
 Example:
 
 ```toml
-allow_mods = ['OptiFine', 'Minecraft Transit Railway 3']
+optimise_mods = ['OptiFine', 'Minecraft Transit Railway 3']
 ```
+
+This option was called `optimise_mods` in the past. The old name still works, and
+PackSquash prints a warning when it sees it.
 
 <sub><sup>This option is only supported if PackSquash was compiled with support
 for mods, which always is the case if you use a PackSquash build downloaded from
@@ -645,7 +657,7 @@ know which one it is processing. These values are accepted:
 
 Bedrock Edition support has its own rules, which are described in [Bedrock
 Edition packs](Bedrock-Edition-packs.md). The Java Edition specific options
-(`allow_mods`, `automatic_minecraft_quirks_detection`,
+(`optimise_mods`, `automatic_minecraft_quirks_detection`,
 `work_around_minecraft_quirks`, `automatic_asset_types_mask_detection`, and
 `optifine_sky_unused`) do not apply to Bedrock Edition packs.
 
@@ -894,13 +906,13 @@ they are leftovers or because the entries that used them were removed. If
 image counts as used if any sky entry mentions its file name. If the pack has no
 sky entries at all, no image is considered unused.
 
-This option has no effect unless [`allow_mods`](#allow_mods) contains
+This option has no effect unless [`optimise_mods`](#optimise_mods) contains
 `'OptiFine'`.
 
 Example:
 
 ```toml
-allow_mods = ['OptiFine']
+optimise_mods = ['OptiFine']
 optifine_sky_unused = true
 ```
 
@@ -929,13 +941,13 @@ Images that are identical but sit in different directories are different images,
 and are not merged. [`optifine_sky_unused`](#optifine_sky_unused)
 can be combined with this option. Unused images are then found after the merge.
 
-This option has no effect unless [`allow_mods`](#allow_mods) contains
+This option has no effect unless [`optimise_mods`](#optimise_mods) contains
 `'OptiFine'`.
 
 Example:
 
 ```toml
-allow_mods = ['OptiFine']
+optimise_mods = ['OptiFine']
 optifine_sky_merge = true
 ```
 
@@ -972,13 +984,13 @@ it left out, and which ones it kept for this reason.
 to be added later, the entry is gone, and writing it again is lost work. Use it on
 finished packs, or to fix the skies of a pack that was converted to another version.
 
-This option has no effect unless `allow_mods` contains OptiFine. It does not look at
+This option has no effect unless `optimise_mods` contains OptiFine. It does not look at
 other OptiFine files, like connected textures or custom items, only at custom skies.
 
 Example:
 
 ```toml
-allow_mods = ['OptiFine']
+optimise_mods = ['OptiFine']
 optifine_sky_fix = true
 ```
 
@@ -1004,7 +1016,37 @@ they only make the pack bigger. This covers:
 Do not use it on a pack that is still being made: a file that is added later is not used by the entries that were
 left out. The custom sky entries have their own options.
 
-This option has no effect unless [`allow_mods`](#allow_mods) contains OptiFine.
+This option has no effect unless [`optimise_mods`](#optimise_mods) contains OptiFine.
+
+### `inline_functions`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash replaces the calls to data pack functions that have a single command with that command, and
+leaves those functions out of the pack. This saves the call, and the file. A function is inlined when all of this is
+true:
+
+- It has exactly one command, not counting comments and empty lines. The command is not a macro line (`$`), does not
+  start with `/`, and does not use `return`.
+- It is not in the `minecraft` namespace.
+- Every mention of its name in the `.mcfunction`, `.json` and `.mcmeta` files of the pack is a line that is only a
+  call, like `function pack:name` or `execute as @a run function pack:name`. A mention in a function tag, an
+  advancement, a `schedule` command, a text component or a call under `execute store` keeps the function.
+- Its command does not call another function that is inlined.
+
+Function files that have a line that ends with a backslash are not changed. Binary files, like structures, are not
+read, so a command block in a structure that calls a function that was left out will fail. The same happens with
+other data packs, and with players, that call a function that was left out. Do not use it on a function that other
+packs or players use. PackSquash tells how many functions it inlined, and the debug log (`log = true`) names each of
+them.
+
+Example:
+
+```toml
+inline_functions = true
+```
 
 ### `archive_depth`
 
@@ -1968,8 +2010,8 @@ target_pitch = 1.5
 You can customize how PackSquash optimizes the `.json`, `.jsonc` (JSON with
 comments), `.mcmeta` and `.mcmetac` files of a pack with the following [key and
 value pairs](https://toml.io/en/v1.0.0#keyvalue-pair). If
-[`allow_mods`](#allow_mods) includes `OptiFine`, these options also apply to
-`.jem`, `.jemc`, `.jpm`, and `.jpmc` files. If [`allow_mods`](#allow_mods)
+[`optimise_mods`](#optimise_mods) includes `OptiFine`, these options also apply to
+`.jem`, `.jemc`, `.jpm`, and `.jpmc` files. If [`optimise_mods`](#optimise_mods)
 includes `Minecraft Transit Railway 3`, these options also apply to custom model
 files with `.bbmodel` and `.bbmodelc` extensions.
 
@@ -2379,7 +2421,7 @@ minify_command_function = false
 You can customize how PackSquash optimizes the `.properties` files of a pack
 with the following [key and value
 pairs](https://toml.io/en/v1.0.0#keyvalue-pair). Please note that these files
-only are processed if [`allow_mods`](#allow_mods) includes `OptiFine`.
+only are processed if [`optimise_mods`](#optimise_mods) includes `OptiFine`.
 
 <sub><sup>These options are only supported if PackSquash was compiled with
 support for the OptiFine mod, which always is the case if you use a PackSquash
@@ -2613,7 +2655,7 @@ automatic_minecraft_quirks_detection = true
 # being enabled, but this usually does not matter
 work_around_minecraft_quirks = ['grayscale_images_gamma_miscorrection', 'restrictive_banner_layer_texture_format_check', 'bad_entity_eye_layer_texture_transparency_blending', 'java8_zip_parsing', 'ogg_obfuscation_incompatibility', 'png_obfuscation_incompatibility']
 automatic_asset_types_mask_detection = true
-allow_mods = ['OptiFine', 'Minecraft Transit Railway 3']
+optimise_mods = ['OptiFine', 'Minecraft Transit Railway 3']
 skip_pack_icon = true
 validate_pack_metadata_file = true
 fix_pack_metadata = true

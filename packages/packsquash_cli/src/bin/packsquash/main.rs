@@ -257,6 +257,10 @@ fn read_options_file_and_squash(
 
 	schedule::apply_threads(&mut squash_options);
 
+	if options_table.contains_key("allow_mods") {
+		warn!("allow_mods is the old name of optimise_mods. It still works, but use optimise_mods.");
+	}
+
 	if let Some(log_options) = &fork_options.log {
 		start_debug_log(
 			log_options,

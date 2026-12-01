@@ -8,6 +8,8 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-28
+
 ### Added
 
 - `packsquash --gui` opens a black options window with Run, Stop and a live log. On Windows it is a normal program window made by the program itself, with no browser and nothing to install. Its Settings file page can be edited by hand and takes a pasted settings file. It reads and writes `.toml` options files, and `packsquash --gui options.toml` loads one. On Linux and macOS it still opens a page in the browser.
@@ -20,6 +22,7 @@ Versioning](https://semver.org/spec/v2.0.0.html).
 - The tests that squash a pack take turns now, so `cargo test` does not fail with "Unexpected number of strong references to the panic hook".
 - New option `fix_pack_metadata`, enabled by default. When `pack.mcmeta` fails the checks because of a small known mistake, it is repaired, the repaired file goes to the result, and each change is shown as a notice (more detail in the debug log with `log = true`). Repaired: JSON that only the game accepts (trailing commas, single quotes, names without quotes), whole decimal numbers like `15.0`, more than two versions in `supported_formats`, and a `supported_formats` or `pack_format` that is wrongly present or missing for `min_format` and `max_format`. A `pack.mcmeta` that passes is not changed. A raw line break inside a string is reported.
 - The window has a Use CLI button. It closes the window, and PackSquash goes on in the terminal, as if it was started with no arguments. While the window is open, the terminal shows the same output as the log of the window.
+- `optimise_mods` replaces `allow_mods`. The default is `auto`: PackSquash looks at the folders of the pack (`assets/minecraft/optifine` or `assets/minecraft/mcpatcher` for OptiFine, `assets/mtr` for Minecraft Transit Railway 3) and optimizes the mods that it finds, and the log says which ones and why. A list replaces `auto`, and an empty list means only vanilla files. `allow_mods` still works and prints a warning. In the window, `optimise_mods` has an auto switch, and the OptiFine options turn grey and are not written when OptiFine is left out.
 - A Pause button in the window. PackSquash finishes the files in progress, takes no new file, and shows `Paused`. Resume goes on. It works for a single run, a bulk run and a schedule, and the ZIP has the same files as without a pause. The library has `packsquash::pause::request` for it. If a pause could take long because of high passes options, the window names them.
 - Squash scheduling in the terminal. A schedule file has a `[schedule]` table and one `[[part]]` line before the options of each part. `packsquash schedule.toml` runs the parts one by one, each as its own run. A part that fails does not stop the schedule. The failed parts are told when they fail and again at the end. Every problem of the file is shown at once. With `parallel = N` in the `[schedule]` table, N parts run at the same time and share the threads, and a part gives its place to the next one when it ends. Parts with the same output are refused when they run together. The window has the same: a Schedule button, one tab for each part, Run, Stop part, Stop schedule, Delete part, a Parallel setting, and Save and Open for schedule files. The window waits 10 seconds after your last change of a part, or 3 seconds if there was none, before the part starts. See the Schedule section of `docs/fork/USAGE.md`.
 
@@ -703,7 +706,8 @@ selection for OptiFine Custom Entity Models (CEM). ([#404](https://github.com/Co
   panics should be much less likely to happen, so the significant binary size
   taken by this logic was no longer warranted.
 
-[Unreleased]: https://github.com/mocny-gaz/PackSquash-uv12/compare/v0.5.0-fork.2...HEAD
+[Unreleased]: https://github.com/mocny-gaz/PackSquash-uv12/compare/UV12-0.2.1...HEAD
+[0.2.1]: https://github.com/mocny-gaz/PackSquash-uv12/compare/v0.5.0-fork.2...UV12-0.2.1
 [0.5.0-fork.2]: https://github.com/mocny-gaz/PackSquash-uv12/compare/v0.5.0-fork.1...v0.5.0-fork.2
 [0.5.0-fork.1]: https://github.com/mocny-gaz/PackSquash-uv12/releases/tag/v0.5.0-fork.1
 [0.4.1]: https://github.com/ComunidadAylas/PackSquash/compare/v0.4.1...v0.4.0
