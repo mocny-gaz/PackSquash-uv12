@@ -310,6 +310,8 @@ pub trait Transpilable {
 	/// Transpiles this GLSL symbol to GLSL. The output code is minified
 	/// if `minify` is `true`; else, it is prettified.
 	fn transpile(&self, minify: bool) -> String;
+
+	fn rename_local_variables(&mut self);
 }
 
 impl<T> Transpilable for ParsedSymbol<T>
@@ -331,6 +333,10 @@ where
 		.unwrap();
 
 		output
+	}
+
+	fn rename_local_variables(&mut self) {
+		TranspilableInner::rename_local_variables(self);
 	}
 }
 
@@ -355,9 +361,15 @@ trait TranspilableInner {
 		f: &mut W,
 		formatting_state: &mut FormattingState
 	) -> fmt::Result;
+
+	fn rename_local_variables(&mut self) {}
 }
 
 impl TranspilableInner for ParsedSymbol<TranslationUnit> {
+	fn rename_local_variables(&mut self) {
+		super::renamer::rename_local_variables(&mut self.symbol);
+	}
+
 	fn transpile<W: Write + ?Sized>(
 		&self,
 		f: &mut W,

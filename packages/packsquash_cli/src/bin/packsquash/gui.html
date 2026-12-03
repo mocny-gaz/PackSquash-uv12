@@ -143,7 +143,8 @@ const O=[
 ["minify_command_function",5,"b",true,"Minify .mcfunction files",null,"fn"],
 ["minify_properties",5,"b",true,"Minify .properties files",null,"prop"],
 ["nbt_compression_iterations",5,"n",15,"NBT compression passes, 0 to 255",[0,255],"nbt"],
-["shader_source_transformation_strategy",5,"e","minify","What to do with shader source",["minify","prettify","keep_as_is"],"shader"]
+["shader_source_transformation_strategy",5,"e","minify","What to do with shader source",["minify","prettify","keep_as_is"],"shader"],
+["shader_rename_locals",5,"b",false,"Rename local variables in minified shaders",[],"shader"]
 ];
 const G={png:"**/*.png",audio:"**/*.{ogg,oga,mp3,wav,flac}",json:"**/*.{json,mcmeta}",lang:"**/*.lang",fn:"**/*.mcfunction",prop:"**/*.properties",nbt:"**/*.{nbt,dat}",shader:"**/*.{vsh,fsh,glsl}"};
 const TN={png:"PNG files",audio:"Audio files",json:"JSON files",lang:"Legacy language files",fn:"Function files",prop:"Properties files",nbt:"NBT files",shader:"Shaders"};

@@ -16,6 +16,7 @@ use parser::{ParseError, Parser};
 use super::{AsyncReadAndSizeHint, PackFile, PackFileAssetType, PackFileConstructor};
 
 mod parser;
+mod renamer;
 
 #[cfg(test)]
 mod tests;
@@ -72,9 +73,6 @@ impl Decoder for OptimizerDecoder {
 		self.reached_eof = true;
 
 		let shader_parser = Parser::new();
-		let source_transformation_strategy =
-			self.optimization_settings.source_transformation_strategy;
-
 		if self.is_vertex_or_fragment_shader {
 			// Vertex or fragment shaders must be parseable as translation units
 			process_shader_as::<TranslationUnit>(
@@ -83,7 +81,7 @@ impl Decoder for OptimizerDecoder {
 				self.optimization_settings
 					.is_top_level_shader
 					.unwrap_or(true),
-				source_transformation_strategy
+				self.optimization_settings
 			)
 		} else {
 			// Include shaders may not necessarily be a translation unit. In fact, they technically
@@ -97,18 +95,18 @@ impl Decoder for OptimizerDecoder {
 				src,
 				&shader_parser,
 				false,
-				source_transformation_strategy
+				self.optimization_settings
 			)
 			.or_else(|_| {
 				process_shader_as::<Vec<Statement>>(
 					src,
 					&shader_parser,
 					false,
-					source_transformation_strategy
+					self.optimization_settings
 				)
 			})
 			.or_else(|_| {
-				process_shader_as::<Expr>(src, &shader_parser, false, source_transformation_strategy)
+				process_shader_as::<Expr>(src, &shader_parser, false, self.optimization_settings)
 			})
 			.or_else(|err| {
 				if let OptimizationError::InvalidShader(err) = err {
@@ -174,24 +172,29 @@ fn process_shader_as<T: Extractable<TranslationUnit> + 'static>(
 	src: &mut BytesMut,
 	shader_parser: &Parser,
 	is_top_level_translation_unit: bool,
-	source_transformation_strategy: ShaderSourceTransformationStrategy
+	optimization_settings: ShaderFileOptions
 ) -> Result<Option<<OptimizerDecoder as Decoder>::Item>, OptimizationError>
 where
 	ParsedSymbol<T>: Transpilable
 {
 	match (
 		shader_parser.parse::<T>(src, is_top_level_translation_unit),
-		source_transformation_strategy
+		optimization_settings.source_transformation_strategy
 	) {
 		(
-			Ok(Some(symbol)),
+			Ok(Some(mut symbol)),
 			ShaderSourceTransformationStrategy::Minify | ShaderSourceTransformationStrategy::Prettify
 		) => {
 			// The shader is valid and safe to transform, and we want to transform it
 			let minify = matches!(
-				source_transformation_strategy,
+				optimization_settings.source_transformation_strategy,
 				ShaderSourceTransformationStrategy::Minify
 			);
+
+			if minify && is_top_level_translation_unit && optimization_settings.rename_local_variables
+			{
+				symbol.rename_local_variables();
+			}
 
 			let mut buf = src.split_off(0);
 			buf.clear();

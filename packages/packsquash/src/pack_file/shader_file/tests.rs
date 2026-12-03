@@ -320,3 +320,92 @@ async fn shaders_with_include_directives_do_not_confuse_other_shaders() {
 	)
 	.await
 }
+
+async fn minify_renaming_locals(source: &str) -> String {
+	let output: Vec<(Cow<'static, str>, BytesMut)> = ShaderFile {
+		read: Builder::new().read(source.as_bytes()).build(),
+		file_length_hint: source.len(),
+		is_vertex_or_fragment_shader: true,
+		optimization_settings: ShaderFileOptions {
+			rename_local_variables: true,
+			..Default::default()
+		}
+	}
+	.process()
+	.map(|result| result.expect("No error should happen while decoding"))
+	.collect()
+	.await;
+
+	let output = String::from_utf8(
+		output
+			.into_iter()
+			.flat_map(|(_, data)| data.to_vec())
+			.collect()
+	)
+	.unwrap();
+	eprintln!("{output}");
+	output
+}
+
+#[tokio::test]
+async fn renaming_locals_shortens_parameters_and_locals() {
+	let output = minify_renaming_locals(
+		"#version 150\nuniform float GameTime;\nout vec4 fragColor;\n\
+		float helper(float inputValue, float otherValue) {\n\
+		\tfloat result = inputValue * otherValue;\n\treturn result;\n}\n\
+		void main() {\n\tfloat localValue = GameTime;\n\
+		\tvec4 colorValue = vec4(helper(localValue, 2.0));\n\tfragColor = colorValue;\n}\n"
+	)
+	.await;
+
+	for name in [
+		"inputValue",
+		"otherValue",
+		"result",
+		"localValue",
+		"colorValue"
+	] {
+		assert!(!output.contains(name), "{name} should be renamed");
+	}
+	for name in ["GameTime", "fragColor", "helper", "main"] {
+		assert!(output.contains(name), "{name} should be kept");
+	}
+}
+
+#[tokio::test]
+async fn renaming_locals_keeps_names_declared_outside_the_function() {
+	let output = minify_renaming_locals(
+		"#version 150\nuniform float Scale;\nout vec4 fragColor;\n\
+		void main() {\n\tfloat value = Scale;\n\t{\n\t\tfloat Scale = value * 2.0;\n\t\tvalue = Scale;\n\t}\n\
+		\tfragColor = vec4(value);\n}\n"
+	)
+	.await;
+
+	assert!(output.contains("Scale=") && output.contains("=Scale"));
+	assert!(!output.contains("value"));
+}
+
+#[tokio::test]
+async fn renaming_locals_does_not_touch_member_selections() {
+	let output = minify_renaming_locals(
+		"#version 150\nout vec4 fragColor;\n\
+		void main() {\n\tvec3 xyz = vec3(1.0);\n\tvec4 other = vec4(0.5);\n\
+		\tvec3 mixed = other.xyz + xyz;\n\tfragColor = vec4(mixed, other.w);\n}\n"
+	)
+	.await;
+
+	assert!(output.contains("other.xyz") || output.contains(".xyz"));
+	assert!(!output.contains("vec3 xyz") && !output.contains("mixed") && !output.contains("other"));
+}
+
+#[tokio::test]
+async fn renaming_locals_skips_functions_that_declare_structs() {
+	let output = minify_renaming_locals(
+		"#version 150\nout vec4 fragColor;\n\
+		void main() {\n\tstruct Pair { float first; float second; };\n\
+		\tPair somePair = Pair(1.0, 2.0);\n\tfragColor = vec4(somePair.first + somePair.second);\n}\n"
+	)
+	.await;
+
+	assert!(output.contains("somePair"));
+}

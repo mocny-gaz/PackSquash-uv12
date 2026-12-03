@@ -88,6 +88,7 @@
   - [Shader files](#shader-files)
     - [`shader_source_transformation_strategy`](#shader_source_transformation_strategy)
     - [`is_top_level_shader`](#is_top_level_shader)
+    - [`shader_rename_locals`](#shader_rename_locals)
   - [Legacy language files](#legacy-language-files)
     - [`minify_legacy_language`](#minify_legacy_language)
     - [`strip_legacy_language_bom`](#strip_legacy_language_bom)
@@ -2344,6 +2345,26 @@ Example:
 is_top_level_shader = false
 ```
 
+#### `shader_rename_locals`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash renames the parameters and local variables of the
+functions of minified top-level shaders to shorter names. Only shaders that
+PackSquash can fully parse and rewrite are renamed, so a shader that uses
+`#moj_import` is left as it is. A name that is also declared outside the
+function, and every function that declares a structure or a variable in a
+condition, is never renamed. The gain is small, because the names of uniforms,
+inputs, outputs and functions stay the same.
+
+Example:
+
+```toml
+shader_rename_locals = true
+```
+
 ### Legacy language files
 
 You can customize how PackSquash optimizes the `.lang` files used in older
@@ -2738,6 +2759,7 @@ shader_source_transformation_strategy = 'keep_as_is'
 # It usually is a bad idea to explicitly configure this option. Read
 # its documentation for more details
 #is_top_level_shader = false
+shader_rename_locals = false
 
 # Don't touch Minecraft 1.12.2 or older language files
 ['**/*?.lang']

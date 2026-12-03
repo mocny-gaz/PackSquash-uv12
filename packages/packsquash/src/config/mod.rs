@@ -1407,7 +1407,15 @@ pub struct ShaderFileOptions {
 	/// it is the most appropriate course of action.
 	///
 	/// **Default value**: `None` (`true` for every vertex and fragment shader)
-	pub is_top_level_shader: Option<bool>
+	pub is_top_level_shader: Option<bool>,
+	/// If `true`, PackSquash will rename the parameters and local variables of the functions of
+	/// minified top-level shaders to shorter names. Only shaders that PackSquash can fully
+	/// parse and rewrite are renamed. Names that are also declared outside the function are
+	/// never renamed.
+	///
+	/// **Default value**: `false`
+	#[serde(rename = "shader_rename_locals")]
+	pub rename_local_variables: bool
 }
 
 /// A strategy that may be used to transform GLSL shader source code.

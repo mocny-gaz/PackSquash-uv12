@@ -748,5 +748,15 @@ pub const OPTIONS: [Opt; 70] = [
 		choices: &["minify", "prettify", "keep_as_is"],
 		range: (None, None),
 		table: Some("shader")
+	},
+	Opt {
+		key: "shader_rename_locals",
+		tab: 5,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Rename local variables in minified shaders",
+		choices: &[],
+		range: (None, None),
+		table: Some("shader")
 	}
 ];

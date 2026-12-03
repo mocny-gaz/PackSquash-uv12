@@ -921,11 +921,11 @@ fn squash(
 					// another progress tick
 					if let Some(title_controller) = &mut title_controller {
 						title_controller.advance_and_show();
-
-						progress_tick_timer
-							.as_mut()
-							.reset(tokio::time::Instant::now() + PROGRESS_TICK_INTERVAL);
 					}
+
+					progress_tick_timer
+						.as_mut()
+						.reset(tokio::time::Instant::now() + PROGRESS_TICK_INTERVAL);
 				}
 			}
 		}
