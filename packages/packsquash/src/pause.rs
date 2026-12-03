@@ -29,6 +29,7 @@ pub(crate) fn set_idle(idle: bool) {
 mod tests {
 	use std::{
 		path::Path,
+		sync::Mutex,
 		thread,
 		time::{Duration, Instant}
 	};
@@ -43,6 +44,8 @@ mod tests {
 		},
 		vfs::os_fs::OsFilesystem
 	};
+
+	static LOCK: Mutex<()> = Mutex::new(());
 
 	fn pack(dir: &Path) {
 		write_file(
@@ -77,6 +80,7 @@ mod tests {
 
 	#[test]
 	fn a_pause_before_the_first_file_holds_every_file_back() {
+		let _lock = LOCK.lock().unwrap_or_else(|error| error.into_inner());
 		let (dir, output) = (temp_dir(), temp_dir());
 		let output = output.path().join("pack.zip");
 
@@ -115,6 +119,7 @@ mod tests {
 
 	#[test]
 	fn pausing_and_resuming_all_the_time_does_not_change_the_files_in_the_zip() {
+		let _lock = LOCK.lock().unwrap_or_else(|error| error.into_inner());
 		let (dir, output) = (temp_dir(), temp_dir());
 
 		pack(dir.path());

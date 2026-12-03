@@ -319,7 +319,12 @@ async fn png_data_with_trailing_bytes_is_handled() {
 }
 
 #[tokio::test]
+#[allow(clippy::await_holding_lock)]
 async fn png_obfuscation_works() {
+	let _test_run_lock = crate::TEST_RUN_LOCK
+		.lock()
+		.unwrap_or_else(std::sync::PoisonError::into_inner);
+
 	// AssertUnwindSafe can be used because catch_unwind will not witness any invalid
 	// state at the expected panic points
 	let conforming_decoder_test_result = AssertUnwindSafe(successful_process_test(

@@ -31,7 +31,7 @@ pub const TABLES: [(&str, &str, &str); 8] = [
 	("shader", "**/*.{vsh,fsh,glsl}", "Shaders")
 ];
 
-pub const OPTIONS: [Opt; 70] = [
+pub const OPTIONS: &[Opt] = &[
 	Opt {
 		key: "pack_directory",
 		tab: 0,

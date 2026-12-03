@@ -69,10 +69,10 @@ impl FunctionInliner {
 						text
 					});
 				}
-			} else if relative_path.ends_with(".json") || relative_path.ends_with(".mcmeta") {
-				if let Some(data) = read_file(vfs, &pack_file.file_path).await {
-					other_texts.push(String::from_utf8_lossy(&data).into_owned());
-				}
+			} else if (relative_path.ends_with(".json") || relative_path.ends_with(".mcmeta"))
+				&& let Some(data) = read_file(vfs, &pack_file.file_path).await
+			{
+				other_texts.push(String::from_utf8_lossy(&data).into_owned());
 			}
 		}
 
