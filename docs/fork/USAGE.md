@@ -90,6 +90,8 @@ The options that this fork adds:
 | `optifine_sky_merge` | `false` | Stores identical OptiFine sky images once. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. |
 | `optifine_sky_fix` | `false` | Leaves out OptiFine sky entries whose image is not in the pack. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. Not for packs that are still being made. |
 | `optifine_unused` | `false` | Leaves out OptiFine connected textures, custom items, animations, GUIs and colors entries whose files are missing, and unused connected textures tiles. Not for packs that are still being made. |
+| `inline_functions` | `false` | Replaces the calls to data pack functions that have one command with that command, and leaves those functions out. A function that is in a tag, an advancement, a `schedule`, a text component, a macro, or a call under `execute store` stays. Other packs and players that call a function that was left out will fail. |
+| `shader_rename_locals` | `false` | Renames the parameters and local variables of minified shaders to shorter names. It is a file option, so it goes in a table like `['**/*?.{fsh,vsh,glsl}']`. A shader that uses `#moj_import` is not changed. |
 | `pack_edition` | `'auto'` | `'auto'` treats a pack with `manifest.json` and no `pack.mcmeta` as a Bedrock Edition pack. Other values are `'java'` and `'bedrock'`. |
 | `copy_as_is` (file option) | `false` | When `true`, copies the files that match the glob exactly as they are. |
 | `keep_unknown_files` | `true` | Keeps every file in a folder of `assets` (any namespace, so mods work), copying the ones that PackSquash does not know. Set to `false` to skip them. |
