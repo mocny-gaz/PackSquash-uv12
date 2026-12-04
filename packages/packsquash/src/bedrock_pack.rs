@@ -56,11 +56,26 @@ pub(crate) enum BedrockFileKind {
 
 impl BedrockFileKind {
 	/// Classifies a pack file according to its path relative to the root of the pack.
-	pub(crate) fn of(relative_path: &str, skip_pack_icon: bool) -> Self {
+	pub(crate) fn of(
+		relative_path: &str,
+		skip_pack_icon: bool,
+		minify_manifest: bool,
+		world_template: bool
+	) -> Self {
+		if world_template {
+			return if skip_pack_icon && matches!(relative_path, "pack_icon.png" | "bug_pack_icon.png")
+			{
+				Self::ExcludedPackIcon
+			} else {
+				Self::Passthrough
+			};
+		}
+
 		let Some((_, file_name)) = relative_path.rsplit_once('/') else {
 			// A file at the root of the pack
 			return match relative_path {
 				"pack_icon.png" | "bug_pack_icon.png" if skip_pack_icon => Self::ExcludedPackIcon,
+				MANIFEST_FILE_NAME if minify_manifest => Self::Json,
 				// Keep the pack identity files readable and untouched
 				MANIFEST_FILE_NAME | "contents.json" => Self::Passthrough,
 				"pack_icon.png" | "bug_pack_icon.png" => Self::Texture,
@@ -167,14 +182,35 @@ pub(crate) async fn validate_manifest<V: VirtualFileSystem>(
 	vfs: &V,
 	pack_directory: &Path
 ) -> Result<Vec<String>, BedrockManifestError> {
+	validate_manifest_value(&read_manifest(vfs, pack_directory).await?)
+}
+
+async fn read_manifest<V: VirtualFileSystem>(
+	vfs: &V,
+	pack_directory: &Path
+) -> Result<Value, BedrockManifestError> {
 	let file = vfs.open(pack_directory.join(MANIFEST_FILE_NAME))?;
 	let data = read_to_end(file.file_read, file.file_size_hint).await?;
 
 	// The game accepts comments in JSON files, so be as lenient as it is
 	let data = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data);
-	let manifest: Value = serde_json::from_reader(StripComments::new(data))?;
 
-	validate_manifest_value(&manifest)
+	Ok(serde_json::from_reader(StripComments::new(data))?)
+}
+
+/// Tells whether the manifest of the pack says that it holds a world template, which is left as it is.
+pub(crate) async fn is_world_template<V: VirtualFileSystem>(vfs: &V, pack_directory: &Path) -> bool {
+	read_manifest(vfs, pack_directory)
+		.await
+		.ok()
+		.and_then(|manifest| {
+			manifest["modules"].as_array().map(|modules| {
+				modules
+					.iter()
+					.any(|module| module["type"] == "world_template")
+			})
+		})
+		.unwrap_or(false)
 }
 
 fn invalid(message: impl Into<String>) -> BedrockManifestError {

@@ -31,12 +31,15 @@ root of the ZIP file, not in a folder, which is also what PackSquash generates.
 
 | File | What happens |
 | :--- | :--- |
-| `manifest.json`, `contents.json` | Copied as-is. |
+| `manifest.json` | Copied as-is, or minified with [`bedrock_minify_manifest`](Options-files.md#bedrock_minify_manifest). |
+| `contents.json` | Copied as-is. |
 | `pack_icon.png`, `bug_pack_icon.png` | Optimized as textures. [`skip_pack_icon`](Options-files.md#skip_pack_icon) leaves them out. |
 | Any `.png` file | Losslessly optimized, with the PNG options of your options file. |
 | Any `.json` file, and `blocks.json`, `sounds.json`, `biomes_client.json` | Minified. Comments are removed. The order of the keys is kept. |
 | Any `.ogg` file | Optimized as Ogg Vorbis audio, with the audio options of your options file. |
-| Any other file in a folder (`.lang`, `.tga`, `.wav`, `.fsb`, `.material`...) | Copied as-is. |
+| Any `.mcfunction` file | The comments, the empty lines and the indentation are removed, unless [`bedrock_minify_functions`](Options-files.md#bedrock_minify_functions) is `false`. |
+| Any `.lang` file | The empty lines and the lines that start with `##` are removed, unless [`bedrock_minify_lang`](Options-files.md#bedrock_minify_lang) is `false`. |
+| Any other file in a folder (`.tga`, `.wav`, `.fsb`, `.material`...) | Copied as-is. |
 | Any other file at the root of the pack (`README.txt`, `packsquash.toml`...) | Skipped, and reported as skipped. |
 
 To include a file that PackSquash skips, or to copy a file as-is that PackSquash
@@ -80,8 +83,17 @@ PackSquash only warns if `min_engine_version` is missing, if there is no
   copy it as-is with `force_include`. Numbers are written in their shortest form
   (`2.50` becomes `2.5`, and `3e2` becomes `300.0`), which has the same value.
   Integers that do not fit in 64 bits lose precision.
-- **Language files:** `.lang` files are copied as-is. Their comment syntax differs
-  from the Java Edition files, so the Java Edition optimizer is not used.
+- **Language files:** the Java Edition optimizer is not used, because the comment
+  syntax differs. PackSquash only removes the empty lines and the lines that start
+  with `##`. A comment after a text stays, and no text changes. A file that gets no
+  smaller is copied as it is.
+- **Functions:** `.mcfunction` files lose the comments (lines that start with `#`),
+  the empty lines and the indentation. PackSquash does not read the commands.
+- **World templates:** if a module of the manifest has the type `world_template`,
+  PackSquash copies every file of the pack as it is.
+- **Long paths:** Bedrock Edition on consoles refuses to load a file with a path
+  longer than 80 characters. PackSquash tells how many files have one, and names the
+  longest.
 - **Audio:** only `.ogg` files are optimized. Other audio formats are copied as-is
   and never converted. Ogg files with more than two channels are rejected.
 - **Pack layers and mods:** pack overlays, quirks, OptiFine and Minecraft Transit

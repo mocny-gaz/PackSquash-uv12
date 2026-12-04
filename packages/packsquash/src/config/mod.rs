@@ -363,6 +363,21 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub inline_functions: bool,
+	/// If `true`, PackSquash drops the comments, the empty lines and the indentation of the `.mcfunction` files of
+	/// Bedrock Edition behavior packs.
+	///
+	/// **Default value**: `true`
+	pub bedrock_minify_functions: bool,
+	/// If `true`, PackSquash drops the empty lines and the comment lines (the ones that start with `##`) of the
+	/// `.lang` files of Bedrock Edition packs. Comments after a text stay.
+	///
+	/// **Default value**: `true`
+	pub bedrock_minify_lang: bool,
+	/// If `true`, PackSquash minifies the `manifest.json` file of Bedrock Edition packs. Some tools read that file as
+	/// text, so it stays readable by default.
+	///
+	/// **Default value**: `false`
+	pub bedrock_minify_manifest: bool,
 	/// If PackSquash can not optimize a file, because the file is not what its extension says (like an `.ogg`
 	/// file that does not have Vorbis audio), is damaged, or is not supported, it copies the file to the
 	/// result as it is, tells so, and goes on, instead of making the pack processing fail. This also
@@ -480,6 +495,9 @@ impl Default for GlobalOptions {
 			#[cfg(feature = "optifine")]
 			skip_unused_optifine_entries: false,
 			inline_functions: false,
+			bedrock_minify_functions: true,
+			bedrock_minify_lang: true,
+			bedrock_minify_manifest: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,
 			threads: hardware_threads,

@@ -206,7 +206,7 @@ fn files_are_classified_for_bedrock() {
 		("textures/pack_icon.png", true, BedrockFileKind::Texture)
 	] {
 		assert_eq!(
-			BedrockFileKind::of(path, skip_pack_icon),
+			BedrockFileKind::of(path, skip_pack_icon, false, false),
 			expected,
 			"{path}"
 		);
@@ -324,7 +324,6 @@ fn bedrock_packs_are_squashed_with_bedrock_rules() {
 	// Copied as-is, so comments, formatting and unusual bytes stay
 	for file in [
 		"manifest.json",
-		"texts/en_US.lang",
 		"materials/entity.material",
 		"textures/blocks/stone.tga"
 	] {
@@ -334,6 +333,12 @@ fn bedrock_packs_are_squashed_with_bedrock_rules() {
 			"{file}"
 		);
 	}
+
+	// Language files lose the empty lines and the comment lines, and nothing else
+	assert_eq!(
+		output.read("texts/en_US.lang").as_deref(),
+		Some(b"item.a.name=A\t## inline\n".as_slice())
+	);
 
 	// JSON is minified, comments are removed, and key order and numbers are kept
 	assert_eq!(
@@ -471,4 +476,85 @@ fn java_packs_are_not_affected_by_a_manifest_file() {
 	// Java Edition rules skip files they don't know, like the manifest
 	assert!(output.read("manifest.json").is_none());
 	assert!(statuses.contains(&("manifest.json".to_owned(), true, false)));
+}
+
+#[test]
+fn functions_are_minified_unless_asked_not_to() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(
+		pack_dir.path(),
+		"functions/a.mcfunction",
+		b"# Greets\n\n  say hi\n"
+	);
+
+	let minified = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let kept = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_minify_functions = false;
+		options.global_options.bedrock_minify_lang = false;
+	})
+	.output
+	.unwrap();
+
+	assert_eq!(
+		minified.read("functions/a.mcfunction").as_deref(),
+		Some(b"say hi".as_slice())
+	);
+	assert_eq!(
+		kept.read("functions/a.mcfunction").as_deref(),
+		Some(b"# Greets\n\n  say hi\n".as_slice())
+	);
+	assert_eq!(
+		kept.read("texts/en_US.lang").as_deref(),
+		Some(b"## Comment\n\nitem.a.name=A\t## inline\n".as_slice())
+	);
+}
+
+#[test]
+fn the_manifest_is_only_minified_when_asked() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_minify_manifest = true;
+	})
+	.output
+	.unwrap();
+	let manifest = output.read("manifest.json").unwrap();
+
+	assert!(manifest.len() < MANIFEST.len());
+	assert!(
+		serde_json::from_slice::<serde_json::Value>(&manifest).unwrap()["header"]["name"]
+			== "Test pack"
+	);
+}
+
+#[test]
+fn world_templates_are_left_alone() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(
+		pack_dir.path(),
+		"manifest.json",
+		MANIFEST.replace("resources", "world_template").as_bytes()
+	);
+	write_file(
+		pack_dir.path(),
+		"functions/a.mcfunction",
+		b"# Greets\nsay hi\n"
+	);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+
+	for file in [
+		"textures/terrain_texture.json",
+		"texts/en_US.lang",
+		"functions/a.mcfunction"
+	] {
+		assert_eq!(
+			output.read(file).as_deref(),
+			fs::read(pack_dir.path().join(file)).ok().as_deref(),
+			"{file}"
+		);
+	}
 }

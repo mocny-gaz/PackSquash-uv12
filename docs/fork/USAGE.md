@@ -90,6 +90,9 @@ The options that this fork adds:
 | `optifine_sky_merge` | `false` | Stores identical OptiFine sky images once. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. |
 | `optifine_sky_fix` | `false` | Leaves out OptiFine sky entries whose image is not in the pack. Needs OptiFine in `optimise_mods`, which `auto` finds by itself. Not for packs that are still being made. |
 | `optifine_unused` | `false` | Leaves out OptiFine connected textures, custom items, animations, GUIs and colors entries whose files are missing, and unused connected textures tiles. Not for packs that are still being made. |
+| `bedrock_minify_functions` | `true` | Bedrock Edition: removes the comments, the empty lines and the indentation of `.mcfunction` files. |
+| `bedrock_minify_lang` | `true` | Bedrock Edition: removes the empty lines and the `##` comment lines of `.lang` files. |
+| `bedrock_minify_manifest` | `false` | Bedrock Edition: minifies `manifest.json`. |
 | `inline_functions` | `false` | Replaces the calls to data pack functions that have one command with that command, and leaves those functions out. A function that is in a tag, an advancement, a `schedule`, a text component, a macro, or a call under `execute store` stays. Other packs and players that call a function that was left out will fail. |
 | `shader_rename_locals` | `false` | Renames the parameters and local variables of minified shaders to shorter names. It is a file option, so it goes in a table like `['**/*?.{fsh,vsh,glsl}']`. A shader that uses `#moj_import` is not changed. |
 | `pack_edition` | `'auto'` | `'auto'` treats a pack with `manifest.json` and no `pack.mcmeta` as a Bedrock Edition pack. Other values are `'java'` and `'bedrock'`. |
@@ -106,7 +109,7 @@ The options that this fork adds:
 | `bulk_backup` | `true` | With `bulk_overwrite`, keeps the original as `NAME.original`. |
 | `bulk_dry_run` | `false` | Only lists what would happen. |
 | `bulk_report_file` | not set | Also writes the report to this file. |
-| `bulk_archive_extensions` | `'zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2'` | Files with these extensions are opened as archives. `jar` is not in the list. |
+| `bulk_archive_extensions` | `'zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2,mcpack,mcaddon,mctemplate'` | Files with these extensions are opened as archives. `jar` is not in the list. The Bedrock Edition formats `.mcpack`, `.mcaddon` and `.mctemplate` are ZIP files, and their results keep the extension. |
 | `bulk_scan_depth` | `32` | How many folder levels are searched, also inside archives. It is also how many archives can be inside each other (at most 32). |
 | `log` | `false` | Writes a very detailed debug log file, to send when something goes wrong. |
 | `log_file` | `'packsquash-debug-NAME.log'` where the output is | Where the debug log is written. NAME is the name of the input. Where the output is means the folder of `output_file_path`, or in the bulk mode the `bulk_output_directory` (the input folder if there is none). |
@@ -349,7 +352,9 @@ Files that you mark with `copy_as_is` are never changed by this option.
 ## Bedrock Edition packs
 
 PackSquash checks `manifest.json`, optimizes textures, JSON files and Ogg audio,
-and copies the other files. With `pack_edition = 'auto'` it finds a Bedrock pack
+minifies `.mcfunction` and `.lang` files, and copies the other files. A world
+template is copied as it is. It tells you about paths over 80 characters, which
+consoles do not load. With `pack_edition = 'auto'` it finds a Bedrock pack
 by itself. Set `pack_edition = 'bedrock'` or `'java'` if it guesses wrong. For
 `mcchanges_path`, use `mcchanges-bedrock.jar`. The rules are on the page
 [Bedrock Edition packs](../wiki/Bedrock-Edition-packs.md). This part was tested

@@ -1168,8 +1168,8 @@ pub fn extract_nested_archives(
 	})
 }
 
-const WRITABLE_EXTENSIONS: [&str; 8] = [
-	"tar.gz", "tar.bz2", "tgz", "tbz2", "tbz", "tar", "zip", "7z"
+const WRITABLE_EXTENSIONS: [&str; 11] = [
+	"tar.gz", "tar.bz2", "tgz", "tbz2", "tbz", "tar", "zip", "7z", "mcpack", "mcaddon", "mctemplate"
 ];
 
 /// The extension of the archive formats that can be written, if the file name ends with one.

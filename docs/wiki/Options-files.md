@@ -40,6 +40,9 @@
   - [`optifine_sky_fix`](#optifine_sky_fix)
   - [`optifine_unused`](#optifine_unused)
   - [`inline_functions`](#inline_functions)
+  - [`bedrock_minify_functions`](#bedrock_minify_functions)
+  - [`bedrock_minify_lang`](#bedrock_minify_lang)
+  - [`bedrock_minify_manifest`](#bedrock_minify_manifest)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
   - [`bulk_input_directory`](#bulk_input_directory)
@@ -1049,6 +1052,33 @@ Example:
 inline_functions = true
 ```
 
+### `bedrock_minify_functions`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `true`
+
+If `true`, PackSquash removes the comments, the empty lines and the indentation of
+the `.mcfunction` files of Bedrock Edition packs. It does not read the commands.
+
+### `bedrock_minify_lang`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `true`
+
+If `true`, PackSquash removes the empty lines and the lines that start with `##` of
+the `.lang` files of Bedrock Edition packs. A comment after a text stays.
+
+### `bedrock_minify_manifest`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash minifies the `manifest.json` file of Bedrock Edition packs.
+Some tools read that file as text, so it stays readable by default.
+
 ### `archive_depth`
 
 The old name `archive_pack_search_depth` still works.
@@ -1240,7 +1270,7 @@ pack, each skipped file with the reason, and the summary. It also works in a dry
 
 **Type**: [String](https://toml.io/en/v1.0.0#string), the extensions separated by commas
 
-**Default value**: `'zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2'`
+**Default value**: `'zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2,mcpack,mcaddon,mctemplate'`
 
 The file extensions that the bulk mode opens as archives, to look for packs. The case and
 the dots do not matter. `jar` is not in the list on purpose: the jar files of mods have a

@@ -118,7 +118,7 @@ const BULK_OPTIONS: [&str; 10] = [
 
 /// The file extensions that the bulk mode opens as archives by default. `jar` is not in the list on
 /// purpose, because the jar files of mods also have a `pack.mcmeta` file and an `assets` directory.
-const DEFAULT_BULK_ARCHIVE_EXTENSIONS: &str = "zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2";
+const DEFAULT_BULK_ARCHIVE_EXTENSIONS: &str = "zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2,mcpack,mcaddon,mctemplate";
 
 /// The most directory levels that `bulk_scan_depth` accepts.
 const MAX_BULK_SCAN_DEPTH: i64 = 256;

@@ -1057,6 +1057,23 @@ fn an_archive_with_several_packs_gives_an_archive_of_the_same_kind() {
 }
 
 #[test]
+fn bedrock_archives_keep_their_extension() {
+	let root = TempDir::new().unwrap();
+	let base = root.path();
+
+	for (name, packs, result) in [
+		("a.mcpack", &["one"][..], "squashed_a.mcpack"),
+		("b.mctemplate", &["one"][..], "squashed_b.mctemplate"),
+		("c.mcaddon", &["one", "two"][..], "squashed_c.mcaddon")
+	] {
+		write_tar(&base.join(name), packs);
+
+		assert_eq!(run_bulk(&options(&base.join(name))).code, 0, "{name}");
+		assert!(base.join(result).is_file(), "{name}");
+	}
+}
+
+#[test]
 fn a_dry_run_does_not_open_the_archives_inside_archives() {
 	let root = TempDir::new().unwrap();
 	let base = root.path();

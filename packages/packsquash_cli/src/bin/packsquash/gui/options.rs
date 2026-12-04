@@ -113,6 +113,36 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "bedrock_minify_functions",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "true",
+		hint: "Bedrock: remove comments and empty lines from .mcfunction files",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_minify_lang",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "true",
+		hint: "Bedrock: remove empty lines and ## comment lines from .lang files",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_minify_manifest",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: minify manifest.json",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "validate_pack_metadata_file",
 		tab: 0,
 		kind: Kind::Bool,
@@ -386,7 +416,7 @@ pub const OPTIONS: &[Opt] = &[
 		key: "bulk_archive_extensions",
 		tab: 1,
 		kind: Kind::Text,
-		default: "zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2",
+		default: "zip,7z,rar,tar,gz,tgz,xz,txz,zst,tzst,bz2,tbz2,mcpack,mcaddon,mctemplate",
 		hint: "Bulk mode: file extensions that are opened as archives",
 		choices: &[],
 		range: (None, None),

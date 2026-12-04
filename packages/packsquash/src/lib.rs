@@ -29,6 +29,7 @@ use tokio::sync::mpsc::Sender;
 use tokio::{fs::File, io::AsyncRead, runtime::Builder};
 
 use bedrock_pack::{BedrockFileKind, BedrockManifestError};
+use bedrock_text::BedrockText;
 use config::ProcessedSquashOptions;
 use debug_log::{detail, detail_error, error_chain};
 use function_inliner::FunctionInliner;
@@ -65,6 +66,7 @@ pub mod pause;
 pub mod vfs;
 
 mod bedrock_pack;
+mod bedrock_text;
 mod buffered_async_spooled_temp_file;
 #[cfg(test)]
 mod copy_as_is_tests;
@@ -636,6 +638,44 @@ impl PackSquasher {
 			}
 		}
 
+		let bedrock_world_template = is_bedrock
+			&& runtime.block_on(bedrock_pack::is_world_template(
+				&*vfs,
+				&options_holder.options.pack_directory
+			));
+		let bedrock_text = (is_bedrock && !bedrock_world_template)
+			.then(|| {
+				runtime.block_on(BedrockText::scan(
+					&*vfs,
+					&options_holder.options.pack_directory,
+					IteratorTraversalOptions {
+						ignore_system_and_hidden_files: options_holder
+							.options
+							.global_options
+							.ignore_system_and_hidden_files
+					},
+					options_holder
+						.options
+						.global_options
+						.bedrock_minify_functions,
+					options_holder.options.global_options.bedrock_minify_lang
+				))
+			})
+			.map(Arc::new);
+
+		if let (Some(bedrock_text), Some(pack_file_status_sender)) =
+			(&bedrock_text, &pack_file_status_sender)
+		{
+			for notice in bedrock_text.notices() {
+				runtime
+					.block_on(
+						pack_file_status_sender
+							.send(PackSquasherStatus::Notice(Cow::Owned(notice.clone())))
+					)
+					.ok();
+			}
+		}
+
 		// Tell the user what was found about the custom sky entries
 		#[cfg(feature = "optifine")]
 		if let (Some(sky_image_optimizer), Some(pack_file_status_sender)) =
@@ -804,6 +844,7 @@ impl PackSquasher {
 				let mcchanges = mcchanges.clone();
 				let fixed_pack_meta = fixed_pack_meta.clone();
 				let function_inliner = function_inliner.clone();
+				let bedrock_text = bedrock_text.clone();
 				#[cfg(feature = "optifine")]
 				let sky_image_optimizer = sky_image_optimizer.clone();
 				#[cfg(feature = "optifine")]
@@ -975,6 +1016,18 @@ impl PackSquasher {
 						return;
 					}
 
+					if let Some(bedrock_text) = &bedrock_text
+						&& !copy_as_is
+						&& let Some(rewritten) = bedrock_text.rewritten(pack_file_data.relative_path.as_str())
+					{
+						detail!(
+							"{}: the text of the file is minified",
+							pack_file_data.relative_path.as_str()
+						);
+
+						file_data_override = Some(rewritten);
+					}
+
 					if let Some(function_inliner) = &function_inliner {
 						let relative_path = pack_file_data.relative_path.as_str();
 
@@ -1043,7 +1096,9 @@ impl PackSquasher {
 					let bedrock_file_kind = is_bedrock.then(|| {
 						BedrockFileKind::of(
 							pack_file_data.relative_path.as_str(),
-							options_holder.options.global_options.skip_pack_icon
+							options_holder.options.global_options.skip_pack_icon,
+							options_holder.options.global_options.bedrock_minify_manifest,
+							bedrock_world_template
 						)
 					});
 

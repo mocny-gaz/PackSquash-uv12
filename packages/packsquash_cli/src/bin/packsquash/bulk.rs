@@ -1116,11 +1116,17 @@ fn finish_sink(state: &mut State) {
 	}
 }
 
+fn bedrock_extension(file_name: &str) -> Option<&str> {
+	writable_archive_extension(file_name).filter(|extension| {
+		["mcpack", "mcaddon", "mctemplate"].contains(&extension.to_ascii_lowercase().as_str())
+	})
+}
+
 /// Where the results of a top level archive go, and the extension of the result when it is not a single pack.
 fn top_level_dest(env: &Env<'_>, archive: &Path, dest: &Dest, single: bool) -> (Dest, String) {
 	let file_name = file_name_of(archive);
 	let extension = if single {
-		"zip"
+		bedrock_extension(&file_name).unwrap_or("zip")
 	} else {
 		writable_archive_extension(&file_name).unwrap_or("zip")
 	};
@@ -1358,7 +1364,12 @@ fn result_for(
 		let replacement = (top_level && env.options.overwrite && env.layout.output_root.is_none())
 			.then(|| replacement_for(env.options, archive, stem));
 
-		(dest.file(), replacement)
+		let file = match bedrock_extension(&file_name_of(archive)).filter(|_| top_level) {
+			Some(extension) => dest.directory.join(format!("{}.{extension}", dest.name)),
+			None => dest.file()
+		};
+
+		(file, replacement)
 	} else {
 		(dest.pack_file(root), None)
 	}
