@@ -32,17 +32,14 @@ pub fn strip_utf8_bom(buf: &[u8]) -> &[u8] {
 	&buf[start_index..]
 }
 
-/// Checks whether a JSON parsing error was caused by a raw control character (like a line break or a
-/// tab) inside a string. The JSON parser we use rejects them, but the game reads JSON files in a lenient
-/// way and accepts them, so packs that have them work in the game.
+/// Tells if a JSON error was caused by a raw control character (line break, tab) inside a string.
+/// The parser rejects it, but the game accepts it.
 pub fn is_control_character_error(error: &serde_json::Error) -> bool {
 	error.is_syntax() && error.to_string().starts_with("control character")
 }
 
-/// Returns the JSON data with the raw control characters inside strings replaced with their escape
-/// sequences, which is how the game, being lenient, reads them. The data outside strings, and the
-/// contents of valid strings, are not changed. Comments must be removed first, because a quote inside
-/// a comment would confuse this function.
+/// Replaces raw control characters inside strings with escapes, like the lenient game reads them.
+/// Nothing else changes. Remove comments first, since a quote inside a comment would confuse it.
 pub fn escape_control_characters_in_strings(data: &[u8]) -> Vec<u8> {
 	let mut output = Vec::with_capacity(data.len() + 16);
 	let (mut in_string, mut escaped) = (false, false);

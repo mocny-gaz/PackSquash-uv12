@@ -17,9 +17,9 @@ const REFRESH: Duration = Duration::from_millis(500);
 /// Controller for the title to be shown in the terminal or console attached to this process.
 /// There are several title phases, each corresponding to one phase in the application lifecycle.
 ///
-/// The title has the phase, the CPU use of this program and the name of the input that is being
-/// squashed (the pack or the bulk folder, never a file, so it does not change all the time). A thread
-/// refreshes it, so the CPU use stays up to date even when the program prints nothing.
+/// The title has the phase, the CPU use of this program and the input name (the pack or the bulk
+/// folder, never a file, so it does not flicker). A thread refreshes it, so the CPU use stays
+/// current even when nothing is printed.
 pub struct TerminalTitleController {
 	shared: Arc<(Mutex<TitleState>, Condvar)>,
 	thread: Option<JoinHandle<()>>

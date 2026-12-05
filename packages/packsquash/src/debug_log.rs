@@ -1,9 +1,6 @@
-//! Support for the detailed debug log.
-//!
-//! The library does not write the log. It sends detailed messages to the [`log`] crate with the target
-//! [`TARGET`], which the command-line program only writes to a file when the user asks for a debug log, and
-//! which is not printed in the console. The messages tell what PackSquash decided and why, with the values that
-//! it used, so that a problem can be understood from the log alone.
+//! The debug log. The library only sends detailed messages to the [`log`] crate with the target
+//! [`TARGET`]. The command line program writes them to a file when asked, and never prints them.
+//! They tell what PackSquash decided and why, so a problem can be understood from the log alone.
 
 /// The log target of the detailed messages. It does not start with `packsquash`, so that the console, which
 /// shows the messages of that target, does not show these.
@@ -34,9 +31,8 @@ macro_rules! detail_error {
 
 pub(crate) use {detail, detail_error};
 
-/// Describes an error with the errors that caused it, from the outermost to the innermost, and with its
-/// debug representation, which has the details that the user friendly message leaves out, like the
-/// kind of an I/O error and the code of the operating system.
+/// Describes an error with its causes from outermost to innermost, and its debug form, which
+/// keeps details like the I/O error kind and the OS code.
 pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
 	use std::fmt::Write as _;
 

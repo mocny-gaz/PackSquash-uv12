@@ -1,16 +1,15 @@
-//! Support for packs that come inside archives, and for finding packs in a directory tree.
+//! Packs inside archives, and finding packs in a directory tree.
 //!
-//! An archive is recognized by its first bytes, never by its extension. Supported without any other
-//! program: ZIP, 7z, TAR, and TAR compressed with gzip, xz, Zstandard or bzip2. Formats that need
-//! another program (RAR) are extracted with `bsdtar`, `tar`, `7z` or `unrar`, if one of them is installed.
+//! An archive is recognized by its first bytes, not its extension. ZIP, 7z, TAR and TAR with
+//! gzip, xz, Zstandard or bzip2 work alone. RAR needs `bsdtar`, `tar`, `7z` or `unrar` to be
+//! installed.
 //!
-//! A pack is found by its contents: a Java Edition pack has a `pack.mcmeta` file and an `assets` or `data`
-//! directory next to it, and a Bedrock Edition resource pack has a `manifest.json` file with a `resources`
-//! module. The pack may be in a subdirectory of the archive.
+//! A pack is found by content: a Java pack has `pack.mcmeta` next to an `assets` or `data`
+//! folder, a Bedrock resource pack has a `manifest.json` with a `resources` module. It can be in
+//! a subfolder.
 //!
-//! Extraction is careful: names that would leave the destination directory, links and special files are
-//! skipped, and the number of files and the total size are limited, so that a damaged or hostile archive
-//! can not fill the disk.
+//! Extraction skips names that leave the destination, links and special files, and limits the
+//! number of files and the total size, so a damaged or hostile archive can not fill the disk.
 
 use crate::debug_log::detail;
 use std::{
@@ -141,9 +140,8 @@ fn format_error(error: impl std::fmt::Display) -> ArchiveError {
 	ArchiveError::Format(error.to_string())
 }
 
-/// Reads as many bytes as possible into the buffer, and returns how many were read.
-/// Tells apart a ZIP archive that the ZIP library can not read because of how it is built (a helper program may
-/// read it) from one that is damaged.
+/// Tells apart a ZIP archive that the ZIP library can not read because of how it is built (a
+/// helper program may read it) from a damaged one.
 fn zip_open_error(error: zip::result::ZipError) -> ArchiveError {
 	let message = error.to_string();
 
@@ -346,9 +344,8 @@ fn walk_archive(
 	}
 }
 
-/// Cleans up the name of an archive entry: separators become `/`, empty and `.` parts disappear. Returns `None`
-/// if the name is not safe to extract: it is absolute, goes up with `..`, has a drive or stream marker (`:`),
-/// or has a NUL character.
+/// Cleans an archive entry name: separators become `/`, empty and `.` parts go. `None` if it is
+/// unsafe to extract: absolute, `..`, a drive or stream marker (`:`), or NUL.
 pub fn safe_relative_name(name: &str) -> Option<String> {
 	let name = name.replace('\\', "/");
 
@@ -412,9 +409,9 @@ fn is_under(name: &str, prefixes: &[String]) -> bool {
 		})
 }
 
-/// Extracts the files of an archive into a directory. If `only_under` is not empty, only the files in those
-/// directories of the archive (`""` is the root) are extracted. The archive must not be of the
-/// [`ArchiveFormat::Helper`] format: use [`extract_with_helper`] for that.
+/// Extracts the files of an archive into a directory. If `only_under` is not empty, only files
+/// under those archive directories (`""` is the root). Not for [`ArchiveFormat::Helper`], use
+/// [`extract_with_helper`] for that.
 pub fn extract_archive(
 	archive: &Path,
 	format: ArchiveFormat,
@@ -660,9 +657,9 @@ fn explain_helper_error(error: ArchiveError, reason: Option<&str>) -> ArchiveErr
 	}
 }
 
-/// Deletes links and other entries that are not files or directories from what a helper program extracted, and
-/// checks the limits. Helper programs do not apply the safety rules of this library, so a link in the
-/// archive could otherwise make PackSquash read files outside of the extracted pack.
+/// Deletes links and other non files from what a helper program extracted, and checks the limits.
+/// Helpers do not follow this library's safety rules, so a link could make PackSquash read files
+/// outside the pack.
 fn clean_helper_output(directory: &Path, limits: ExtractLimits) -> Result<(), ArchiveError> {
 	let mut pending = vec![directory.to_path_buf()];
 	let mut bytes = 0_u64;
@@ -815,9 +812,9 @@ pub fn scan_archive(path: &Path, max_depth: usize) -> Result<Option<ArchiveScan>
 	scan_archive_with_nested(path, max_depth, &[])
 }
 
-/// Reads the list of entries of an archive like [`scan_archive`], and also finds the archives inside it that
-/// are not part of a pack and have one of the given file extensions (in lowercase and without a dot). Those
-/// archives are looked for at most `max_depth` directories down, like the packs.
+/// Lists the entries of an archive like [`scan_archive`], and also finds archives inside it,
+/// outside packs, with one of the given extensions (lowercase, no dot), at most `max_depth`
+/// directories down like the packs.
 pub fn scan_archive_with_nested(
 	path: &Path,
 	max_depth: usize,
@@ -991,9 +988,9 @@ pub struct ExtractedPacks {
 	_directory: tempfile::TempDir,
 	/// The root of every pack: its directory in the archive (`""` for the root of the archive), and where it is now.
 	pub packs: Vec<(String, PathBuf)>,
-	/// The archives that were extracted together with the packs, when a helper program extracted everything:
-	/// their name in the archive and where they are now. Archives that are not extracted with the packs are
-	/// listed in the [`ArchiveScan`], and extracted with [`extract_nested_archives`].
+	/// The archives extracted together with the packs when a helper program extracted everything:
+	/// name in the archive and where they are now. Other archives are listed in the
+	/// [`ArchiveScan`] and extracted with [`extract_nested_archives`].
 	pub nested: Vec<(String, PathBuf)>
 }
 
@@ -1007,9 +1004,9 @@ pub fn extract_packs(
 	extract_packs_and_nested(archive, scan, max_depth, &[], limits)
 }
 
-/// Finds the files that have one of the given extensions (in lowercase and without a dot) in a directory tree,
-/// looking at most `max_depth` levels down. Packs and directories that [`find_pack_directories`] ignores are not
-/// searched. The result is sorted, with names relative to the directory and `/` as separator.
+/// Finds files with one of the given extensions (lowercase, no dot) in a directory tree, at most
+/// `max_depth` levels down, skipping what [`find_pack_directories`] ignores. The result is
+/// sorted, relative to the directory, with `/` as separator.
 fn find_nested_files(
 	directory: &Path,
 	extensions: &[String],
@@ -1053,9 +1050,9 @@ fn find_nested_files(
 	found
 }
 
-/// Extracts the packs of a scanned archive into a new temporary directory, like [`extract_packs`]. When a
-/// helper program extracts the archive, it also lists the archives with the given extensions that are not
-/// part of a pack, which are in the extracted files. An archive that has only archives and no pack is not an error.
+/// Extracts the packs of a scanned archive into a new temporary directory, like
+/// [`extract_packs`]. With a helper program it also lists archives with the given extensions that
+/// are outside packs. An archive with only archives and no pack is not an error.
 pub fn extract_packs_and_nested(
 	archive: &Path,
 	scan: &ArchiveScan,

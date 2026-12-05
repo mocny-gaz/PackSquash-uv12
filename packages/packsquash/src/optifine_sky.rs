@@ -1,6 +1,5 @@
-//! Support for debloating and fixing OptiFine custom skies: leaving out the images that no custom sky
-//! entry uses, merging identical images, which are dead weight in a pack, and leaving out the
-//! custom sky entries whose image is not in the pack.
+//! Debloating and fixing OptiFine custom skies: leaves out images no sky entry uses, merges
+//! identical images, and leaves out entries whose image is missing.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,9 +28,8 @@ pub(crate) struct SkyImageOptimizer {
 	skipped_entries: HashSet<String>,
 	/// Messages that tell the user what the optimizer found about the custom sky entries.
 	notices: Vec<String>,
-	/// The concatenated contents of every custom sky entry, after merging images, or `None` if
-	/// there are no entries or they could not be read. In that case, no image is considered
-	/// unused.
+	/// The joined contents of every sky entry after merging images, or `None` if there are none
+	/// or they can not be read. Then no image counts as unused.
 	sky_entries_text: Option<String>,
 	/// The custom sky entries that mention merged images, with the references updated.
 	rewritten_entries: HashMap<String, Arc<[u8]>>,
@@ -130,11 +128,10 @@ fn source_property(text: &str) -> SourceProperty<'_> {
 	source
 }
 
-/// Finds the path in the pack of the image that a custom sky entry uses, following the rules of
-/// OptiFine for paths: `path/file` is relative to `assets/minecraft`, `~/path/file` to
-/// `assets/minecraft/optifine`, `./path/file` to the directory of the entry, and
-/// `namespace:path/file` to `assets/namespace`. If the entry does not set an image, `sky<n>.png`
-/// next to it is used. Returns `None` if the path can't be told for sure.
+/// Finds the image a sky entry uses, with the OptiFine path rules: `path/file` is under
+/// `assets/minecraft`, `~/path/file` under `assets/minecraft/optifine`, `./path/file` next to the
+/// entry, `namespace:path/file` under `assets/namespace`. With no image set, `sky<n>.png` next to
+/// the entry. `None` if it can not be known for sure.
 fn source_image_path(entry_path: &str, source: &SourceProperty<'_>) -> Option<String> {
 	let directory = directory_of(entry_path);
 
@@ -278,9 +275,8 @@ impl SkyImageOptimizer {
 				missing
 			};
 
-			// OptiFine loads the numbered entries of a directory in order, and stops at the first number
-			// that does not exist. Leaving out an entry that has a later one would hide the later ones, so
-			// an entry is only left out if every entry that comes after it is left out too
+			// OptiFine reads numbered entries in order and stops at the first missing one, so an
+			// entry is only left out if every later entry is too.
 			let mut entries_by_directory = BTreeMap::<&str, Vec<(Option<u32>, &str)>>::new();
 			for entry_path in entries.keys() {
 				entries_by_directory
@@ -385,9 +381,8 @@ impl SkyImageOptimizer {
 				file_name_of(kept_image)
 			);
 
-			// An entry in another directory may refer to the image in a way that can't be
-			// told apart from a reference to a file with the same name in its own directory.
-			// Merging could then change what that entry uses, so keep the image
+			// An entry in another directory may name the image in a way that looks like a file of
+			// its own directory, so merging could change what it uses. Keep the image.
 			if entries.iter().any(|(entry_path, text)| {
 				directory_of(entry_path) != directory
 					&& file_name_occurrences(text, merged_name).next().is_some()

@@ -390,10 +390,8 @@ fn absolute_path(path: &std::path::Path) -> std::path::PathBuf {
 	std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// Starts the debug log, and writes what is known at the start of the run: the program, the machine, the
-/// command line, the environment and the options.
-/// Where the debug log of a run goes. A part of a schedule has its number in the name, so that parts
-/// with the same input do not overwrite each other's logs.
+/// Where the debug log of a run goes. A schedule part has its number in the name, so parts with
+/// the same input do not overwrite each other's logs.
 pub fn debug_log_path(
 	log_options: &fork_options::LogOptions,
 	fork_options: &ForkOptions,
@@ -605,16 +603,15 @@ fn start_debug_log(
 	);
 }
 
-/// Describes a pack processing error for the user, with a hint for the likely fix. The links to the
-/// documentation are left out when `with_links` is false, which is the case for every pack of a bulk
-/// run, because the bulk run prints them once at the end.
+/// Describes a pack processing error with a hint for the likely fix. Links to the documentation
+/// are left out when `with_links` is false, as for every pack of a bulk run, which prints them
+/// once at the end.
 fn describe_error(err: &PackSquasherError, with_links: bool) -> String {
 	format!(
 		"Pack processing error: {}{}{}{}",
 		err,
-		// We print both informational and error pack file status updates.
-		// If the error was in one of those, hint the user at the status
-		// update that contains the most information about the error
+		// Both info and error status updates are printed. If the error was in one of them, point
+		// the user at the update with the most information.
 		if matches!(err, PackSquasherError::PackFileError) {
 			"\nAnother error message with more information was emitted before. \
 			You might need to scroll up to see it."
@@ -637,9 +634,9 @@ fn describe_error(err: &PackSquasherError, with_links: bool) -> String {
 	)
 }
 
-/// Parses the text of an options file. The options that only this program reads are split off
-/// before the rest is read as the options of the library. Without those options, the text is
-/// parsed directly, which gives error messages that point to the position of the error.
+/// Parses the text of an options file. The options only this program reads are split off before
+/// the rest is read as library options. With none of them the text is parsed directly, so error
+/// messages point at the position.
 fn parse_options(options_string: &str) -> Result<(SquashOptions, ForkOptions, Table), String> {
 	let mut table = options_string
 		.parse::<Table>()
@@ -687,10 +684,10 @@ fn describe_packs<'a>(roots: impl Iterator<Item = &'a str>) -> String {
 	}
 }
 
-/// If the pack directory is a file, treats it as an archive, finds the pack inside, and extracts it into
-/// a temporary directory. The pack directory option is changed to point to the extracted pack. The result
-/// has to be kept until the squash operation ends, because the temporary directory is deleted when it is dropped.
-/// Returns `None` if the pack directory is not a file.
+/// If the pack directory is a file, treats it as an archive, finds the pack inside and extracts
+/// it to a temporary directory, then points the pack directory option there. Keep the result
+/// until the squash ends, because dropping it deletes the directory. `None` if the pack directory
+/// is not a file.
 fn prepare_archive_input(
 	squash_options: &mut SquashOptions,
 	fork_options: &ForkOptions
@@ -1056,9 +1053,9 @@ fn init_logger(enable_emoji: bool, enable_colors: bool) {
 		logger_builder.parse_filters(&log_filters);
 	}
 
-	// The console logger is put behind the logger that also writes the debug log file, if the options ask for it.
-	// The maximum level is the highest one, because the detailed messages of the library and the debug log
-	// need them, and every logger decides what it wants
+	// The console logger sits behind the logger that also writes the debug log, if asked. The
+	// maximum level is the highest, because the library's detailed messages and the debug log
+	// need them, and each logger filters for itself.
 	log::set_max_level(log::LevelFilter::Trace);
 
 	if log::set_boxed_logger(Box::new(debug_log::TeeLogger::new(logger_builder.build()))).is_err() {

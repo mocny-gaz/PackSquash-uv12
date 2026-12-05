@@ -1,10 +1,5 @@
-//! Support for Minecraft Bedrock Edition resource packs (`.mcpack` files, which are ZIP files).
-//!
-//! Bedrock packs have a different structure than Java Edition ones: they are identified by a
-//! `manifest.json` file instead of `pack.mcmeta`, their files are not rooted under an `assets`
-//! directory, and many of their formats differ subtly from the Java ones. For this reason, Bedrock
-//! packs do not go through the Java asset type matching. Instead, files are classified by this
-//! module, and then processed with the optimizers that are known to be safe for Bedrock.
+//! Bedrock Edition packs. They have a `manifest.json` and no `assets` folder, so this module
+//! sorts their files instead of the Java asset rules.
 
 use std::io;
 use std::path::Path;
@@ -95,10 +90,8 @@ impl BedrockFileKind {
 			Some("png") => Self::Texture,
 			Some("json") => Self::Json,
 			Some("ogg") => Self::OggAudio,
-			// Language files are copied as-is on purpose. Their comment syntax has subtle
-			// rules, and the Java Edition language file optimizer would reject valid
-			// Bedrock files. Other formats (TGA, JPEG, WAV, FSB, materials...) have no
-			// safe optimization, but they are still needed by the game
+			// Other formats (TGA, JPEG, WAV, FSB, materials...) have no safe optimization, but
+			// the game needs them.
 			_ => Self::Passthrough
 		}
 	}
@@ -132,10 +125,8 @@ impl BedrockFileKind {
 	pub(crate) fn default_file_options(self) -> Option<FileOptions> {
 		match self {
 			Self::Texture => Some(FileOptions::PngFileOptions(PngFileOptions {
-				// Bedrock uses the alpha channel for more than transparency in some textures,
-				// such as the subsurface scattering of ray tracing textures and the height
-				// of some normal maps. Changing the color of seemingly transparent pixels
-				// would change those data
+				// Some Bedrock textures keep data in the alpha channel (ray tracing subsurface
+				// scattering, normal map height), so transparent pixels must not change.
 				skip_alpha_optimizations: true,
 				..PngFileOptions::default()
 			})),
@@ -154,9 +145,8 @@ impl BedrockFileKind {
 	}
 }
 
-/// Decides whether a pack is a Bedrock Edition pack, according to the requested edition. If
-/// the edition is detected automatically, only packs that have a manifest, and no Java Edition
-/// pack metadata file, are considered Bedrock Edition packs.
+/// Tells if the pack is a Bedrock pack. With edition detection on, it needs a manifest and no
+/// Java pack metadata file.
 pub(crate) fn is_bedrock_pack<V: VirtualFileSystem>(
 	vfs: &V,
 	pack_directory: &Path,

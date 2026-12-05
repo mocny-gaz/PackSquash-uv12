@@ -300,10 +300,9 @@ fn squashing_leaves_out_sky_images_only_if_asked() {
 		let case = format!("skip unused {skip_unused}, merge {merge}, OptiFine {allow_optifine}");
 		let acts = allow_optifine;
 
-		// All three images have the same pixels, so all of them have the same bytes. With
-		// merging, cloud.png is kept, and copy.png and leftover.png go away because sky2 is
-		// rewritten to use cloud.png. Without it, only leftover.png is unused. other.png is
-		// not used by any entry, but is not identical to another image either
+		// All three images have the same pixels. With merging, cloud.png stays, and copy.png and
+		// leftover.png go because sky2 now uses cloud.png. Without it only leftover.png is
+		// unused. other.png is unused but not identical to another image.
 		let mut expected_skipped = Vec::new();
 		if acts && merge {
 			expected_skipped.extend([sky_file("copy.png"), sky_file("leftover.png")]);

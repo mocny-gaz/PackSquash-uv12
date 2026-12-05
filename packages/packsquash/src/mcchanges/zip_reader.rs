@@ -1,8 +1,5 @@
-//! A minimal, read-only ZIP archive reader, just capable enough to read the files of
-//! vanilla client JARs and resource pack ZIPs that are used as mcchanges packs.
-//!
-//! Only stored and deflated entries are supported, and encrypted entries are not. Archives with
-//! more than 65535 entries (ZIP64) are supported.
+//! A small read only ZIP reader for vanilla client JARs and resource pack ZIPs used as mcchanges
+//! packs. It reads stored and deflated entries, ZIP64 archives too, and not encrypted entries.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -186,9 +183,8 @@ impl ZipArchive {
 				return Err(ZipReadError::MalformedCentralDirectory);
 			};
 
-			// Skip directories and encrypted entries (bit 0 of the flags), which cannot be
-			// read anyway. Not having them in the entry map makes them be treated as
-			// missing files
+			// Directories and encrypted entries (flag bit 0) are skipped, so they count as
+			// missing files.
 			if !name.ends_with('/') && flags & 1 == 0 {
 				entries.insert(
 					name,

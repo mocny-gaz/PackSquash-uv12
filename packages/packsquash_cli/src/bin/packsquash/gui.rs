@@ -381,9 +381,9 @@ pub fn opened_by_double_click() -> bool {
 	false
 }
 
-/// Opens the window of PackSquash. On Windows it is a normal program window. Where there is none,
-/// and for the automatic tests of the release script, which set `PACKSQUASH_NO_BROWSER`, the
-/// window is a page that a small local server gives to a browser.
+/// Opens the window of PackSquash. On Windows it is a normal program window. Elsewhere, and for
+/// the release script tests (`PACKSQUASH_NO_BROWSER`), it is a page that a small local server
+/// gives to a browser.
 pub fn run(options_file: Option<&str>) -> Option<i32> {
 	#[cfg(windows)]
 	if env::var_os("PACKSQUASH_NO_BROWSER").is_none() {

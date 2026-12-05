@@ -1,9 +1,7 @@
-//! Support for mcchanges packs: packs, usually the vanilla game assets, that the pack being
-//! processed is layered on top of. Pack files that do not change anything relative to the
-//! mcchanges are redundant, so they can be left out of the result ZIP file to make it smaller.
+//! mcchanges packs: packs, usually the vanilla assets, that the pack sits on top of. Files
+//! identical to them are redundant and left out of the result.
 //!
-//! A mcchanges pack can also hold the assets of many game versions in a compact way. Such a
-//! versioned mcchanges pack has a `mcchanges.json` file at its root with this structure:
+//! A versioned mcchanges pack holds many game versions and has a `mcchanges.json` at its root:
 //!
 //! ```json
 //! {
@@ -13,18 +11,13 @@
 //! }
 //! ```
 //!
-//! `versions` lists the versions from the oldest to the newest. Every version has a directory
-//! named after it that holds the files that the version added or changed relative to the
-//! previous one, and the oldest version holds all of its files. `removed` lists, for each
-//! version, the files that the version deleted relative to the previous one. Selecting a version
-//! means looking for each file in the directory of that version first, and then in the
-//! directories of the previous versions, stopping at the first version that has or removed it.
+//! `versions` goes from oldest to newest. Each version has a folder with the files it added or
+//! changed, and the oldest has all of them. `removed` lists the files a version deleted. A file
+//! is looked up in the chosen version's folder, then the older ones, until one has or removed it.
 //!
-//! The files of a version do not have to be stored. The index can list them with a hash token
-//! instead (`hashed`), and a hashes-only mcchanges pack stores nothing but tokens. Tokens are
-//! `algorithm:digest` texts. See [`hash_matches`] for the algorithms. Language files have a token
-//! of the kind `langkeys:`, which refers to a `<path>.langkeys` file next to the version files. It
-//! holds a hash for every language entry, so that identical entries can still be removed.
+//! Files may be stored as hash tokens (`hashed`) instead, and a hashes-only pack has nothing
+//! else. A token is `algorithm:digest`, see [`hash_matches`]. Language files use `langkeys:`
+//! tokens that point to a `<path>.langkeys` file with a hash per entry.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -67,9 +60,8 @@ const MAX_PIXEL_COMPARISON_PIXELS: u64 = 4096 * 4096;
 /// accidental collisions impossible for all practical purposes.
 const LANGUAGE_KEY_HASH_LENGTH: usize = 12;
 
-/// The length of the hash of a language entry in `langfull:` and `langdelta:` `.langkeys` files.
-/// 64 bits are enough: the chance that a different entry has the same hash as one of the 10000
-/// entries of a language file is smaller than one in a quadrillion.
+/// Length of the hash of a language entry in `.langkeys` files. 64 bits make a collision with one
+/// of 10000 entries less likely than one in a quadrillion.
 const COMPACT_LANGUAGE_KEY_HASH_LENGTH: usize = 8;
 
 /// How many `langdelta:` files can be applied on top of a `langfull:` one, at most.
@@ -150,9 +142,8 @@ struct VersionIndexFile {
 	versions: Vec<String>,
 	#[serde(default)]
 	removed: HashMap<String, Vec<String>>,
-	/// For each version, the files that it added or changed, but whose contents are not
-	/// stored in the mcchanges pack. They are represented by a hash in the format
-	/// `algorithm:hexadecimal digest`, with the algorithms `sha1` and `sha256`.
+	/// Per version, the files it added or changed whose contents are not stored. Each is a hash
+	/// like `sha1:` or `sha256:` plus the hex digest.
 	#[serde(default)]
 	hashed: HashMap<String, HashMap<String, String>>
 }
@@ -180,10 +171,9 @@ const JAVA_JAR_NAME: &str = "mcchanges-java.jar";
 /// The exact name of the mcchanges jar for Bedrock Edition in the downloads of the mc-changes repository.
 const BEDROCK_JAR_NAME: &str = "mcchanges-bedrock.jar";
 
-/// Finds the mcchanges jar in a folder. If `path` is a directory that is not a mcchanges pack itself (it
-/// has no `mcchanges.json` file at its root), and it has a file with the exact name of the mcchanges jar of
-/// the edition of the pack that holds a `mcchanges.json` file, the path of that file and a message that tells
-/// about it are returned. Otherwise, there is nothing to find, and the path must be used as it is.
+/// Finds the mcchanges jar in a folder. If `path` is a directory that is not a mcchanges pack
+/// itself but holds the exactly named jar for the pack edition with a `mcchanges.json`, returns
+/// that file and a message. Otherwise the path is used as it is.
 pub(crate) async fn find_mcchanges_jar_in_directory<V: VirtualFileSystem>(
 	vfs: &V,
 	path: &Path,
@@ -324,9 +314,8 @@ pub(crate) enum LanguageFileReduction {
 }
 
 impl McChanges {
-	/// Loads the mcchanges pack at the given path, which can be either a directory or a
-	/// ZIP archive such as a vanilla client JAR. If the mcchanges pack holds the assets of
-	/// several game versions, `version` selects which one is used.
+	/// Loads the mcchanges pack at `path`, a directory or a ZIP like a vanilla client JAR.
+	/// `version` picks the game version of a versioned pack.
 	pub(crate) async fn open<V: VirtualFileSystem>(
 		vfs: &V,
 		path: &Path,
@@ -357,12 +346,10 @@ impl McChanges {
 		Ok(mcchanges)
 	}
 
-	/// Loads the mcchanges pack like [`Self::open`], but chooses the game version of a versioned
-	/// mcchanges pack by itself: the version that has the most files identical to the files of the
-	/// pack at `pack_directory`. If more than one version has the most, the newest of them is used.
-	/// This is what is done when no game version is set. If `explicit` is set, the user asked for the
-	/// automatic choice, so a mcchanges pack that is not versioned is an error. Otherwise, such a
-	/// mcchanges pack is used as it is. The second value is `None` if no choice was made.
+	/// Like [`Self::open`], but picks the game version itself: the one with the most files
+	/// identical to the pack at `pack_directory`, the newest on a tie. With `explicit`, a pack
+	/// that is not versioned is an error, otherwise it is used as it is. The second value is
+	/// `None` if nothing was chosen.
 	pub(crate) async fn open_auto<V: VirtualFileSystem>(
 		vfs: &V,
 		path: &Path,
@@ -404,9 +391,8 @@ impl McChanges {
 		Ok((mcchanges, Some(detection)))
 	}
 
-	/// Loads the mcchanges pack like [`Self::open`], but without a game version. If it holds many game
-	/// versions, every pack file is compared with the file with the same path in every version that
-	/// changed it, and is redundant if it is identical to any of them. A mcchanges pack that is not
+	/// Like [`Self::open`], but with no game version. Each pack file is compared with every
+	/// version that changed it, and is redundant if any is identical. A pack that is not
 	/// versioned is used as it is.
 	pub(crate) async fn open_any_version<V: VirtualFileSystem>(
 		vfs: &V,
@@ -468,9 +454,8 @@ impl McChanges {
 		defining
 	}
 
-	/// The layers where a pack file has to be compared when no game version is set: the ones where
-	/// its path changes, which are every different state that the file has. A texture is compared with
-	/// its animation metadata, so the layers of both count.
+	/// The layers a pack file is compared in when no game version is set: where its path changes,
+	/// which are all its different states. A texture counts together with its animation metadata.
 	async fn comparison_positions<V: VirtualFileSystem>(&self, vfs: &V, path: &str) -> Vec<usize> {
 		let texture_path = path.strip_suffix(".mcmeta").filter(|p| p.ends_with(".png"));
 		let mut positions = if let Some(texture_path) = texture_path {
@@ -525,9 +510,8 @@ impl McChanges {
 		})
 	}
 
-	/// Builds the error for a mcchanges pack that has no version index, but has a game version
-	/// selected. The error says what the mcchanges pack looks like and how to fix the options,
-	/// because this is a likely mistake when the wrong path is set.
+	/// Builds the error for a mcchanges pack with a game version selected but no version index,
+	/// which is likely a wrong path.
 	fn not_versioned_error<V: VirtualFileSystem>(&self, vfs: &V, path: &Path) -> McChangesError {
 		let path = path.display();
 
@@ -641,14 +625,13 @@ impl McChanges {
 			.collect()
 	}
 
-	/// Counts, for every game version of the index, how many of the pack files are identical to the
-	/// file with the same path in that version, and picks the version with the most. The newest wins
-	/// a tie. Pack files that identify the pack and language files are not counted, because they
-	/// do not tell the game version.
+	/// Counts, per game version, the pack files identical to the same path in that version, and
+	/// picks the best, the newest on a tie. Pack identity files and language files do not count,
+	/// they say nothing about the version.
 	///
-	/// A path can only change in the versions that mention it, so the pack file is compared once
-	/// with each of those, and the result counts for every version until the next one that mentions
-	/// the path. This makes the work almost independent of the number of versions.
+	/// A path only changes in versions that mention it, so a file is compared once per such
+	/// version and the result holds until the next one. The work barely depends on how many
+	/// versions there are.
 	async fn detect_version<V: VirtualFileSystem>(
 		&self,
 		vfs: &V,
@@ -801,9 +784,9 @@ impl McChanges {
 		}
 	}
 
-	/// Finds the mcchanges pack file with the given relative path. For versioned mcchanges
-	/// packs, this finds the file as it is in the selected game version, which can be known only
-	/// by its hash. Returns `None` if the file does not exist or can't be read.
+	/// Finds the mcchanges file with this relative path. In a versioned pack it is the file as
+	/// the selected version has it, which may be known only by hash. `None` if missing or
+	/// unreadable.
 	async fn lookup<V: VirtualFileSystem>(
 		&self,
 		vfs: &V,
@@ -892,11 +875,10 @@ impl McChanges {
 		None
 	}
 
-	/// Loads the hashes of the entries of a language file whose token is in the layer with the
-	/// given index. A `langdelta:` token only has the changes from the previous version of the file,
-	/// so this follows the older layers that mention the file until a `langfull:` (or an old
-	/// `langkeys:`) token, then applies the changes in order. Every `.langkeys` file must match the
-	/// digest of its token.
+	/// Loads the entry hashes of a language file at the given layer. A `langdelta:` token has
+	/// only the changes, so this goes back through older layers to a `langfull:` (or old
+	/// `langkeys:`) token and applies the changes in order. Each `.langkeys` file must match its
+	/// token digest.
 	async fn load_language_keys<V: VirtualFileSystem>(
 		&self,
 		vfs: &V,
@@ -967,12 +949,9 @@ impl McChanges {
 		}
 	}
 
-	/// Checks whether including the given pack file in the result ZIP file is redundant
-	/// because the mcchanges pack already provides the same data under the same path.
-	///
-	/// Every doubt is resolved by considering the file not redundant, so files are
-	/// never wrongly dropped: files that cannot be read, or that differ in any way
-	/// that may be observable in the game, are not redundant.
+	/// Tells if the mcchanges pack already gives the same data at the same path, so the file is
+	/// redundant. Any doubt means not redundant: unreadable files, and files that differ in any
+	/// way the game could notice, stay.
 	pub(crate) async fn is_redundant<V: VirtualFileSystem>(
 		&self,
 		vfs: &V,
@@ -1023,9 +1002,8 @@ impl McChanges {
 			return false;
 		}
 
-		// Minecraft reads the animation metadata of a texture from the same pack that
-		// provides the texture. Therefore, textures and their metadata can only be
-		// dropped as a whole: dropping just one of them would change the result
+		// The game reads texture animation metadata from the pack that gives the texture, so a
+		// texture and its metadata are dropped together or not at all.
 		if let Some(texture_relative_path) = relative_path
 			.strip_suffix(".mcmeta")
 			.filter(|texture_path| texture_path.ends_with(".png"))
@@ -1165,12 +1143,9 @@ impl McChanges {
 		redundant
 	}
 
-	/// Removes the keys of a language file that have the same value in the language file
-	/// of the mcchanges pack with the same path. As the game falls back to the mcchanges
-	/// pack for the missing keys, the translations the player sees are the same.
-	///
-	/// Files that are not language files, that do not have a counterpart in the mcchanges pack,
-	/// or that can't be parsed are reported as unchanged.
+	/// Removes language keys that have the same value in the mcchanges file with the same path,
+	/// because the game falls back to it. Files that are not language files, have no counterpart
+	/// or do not parse are reported unchanged.
 	pub(crate) async fn reduce_language_file<V: VirtualFileSystem>(
 		&self,
 		vfs: &V,
@@ -1284,9 +1259,8 @@ fn hexadecimal(digest: impl AsRef<[u8]>) -> String {
 		.collect()
 }
 
-/// Describes how the data of a pack file compares with a hash token of the mcchanges pack, for the debug
-/// log: the token of the mcchanges pack, the token that the pack file has for the same algorithm, and the
-/// result. The algorithm and the digest are what the build script of the mcchanges pack wrote.
+/// Describes for the debug log how pack file data compares with a mcchanges hash token: the
+/// token, the pack file's token for the same algorithm, and the result.
 fn describe_hash_comparison(data: &[u8], token: &str) -> String {
 	let algorithm = token.split_once(':').map_or("", |(algorithm, _)| algorithm);
 	let pack_token = match algorithm {
@@ -1344,14 +1318,10 @@ fn describe_data_comparison(relative_path: &str, pack_data: &[u8], mcchanges_dat
 	)
 }
 
-/// Checks whether some data matches a token, in the format `algorithm:digest`. The algorithms are:
-///
-/// - `sha1` and `sha256`: the digest of the bytes.
-/// - `json`: the SHA-256 digest of [`canonical_json`] of the parsed data.
-/// - `png`: `<width>x<height>:<digest>`, the SHA-256 digest of the RGBA8 pixels that [`decode_png`]
-///   gives. This is how [`png_is_identical`] compares textures.
-///
-/// Unknown algorithms never match.
+/// Tells if data matches a token `algorithm:digest`. `sha1` and `sha256` hash the bytes. `json`
+/// is the SHA-256 of [`canonical_json`] of the parsed data. `png` is `<width>x<height>:<digest>`,
+/// the SHA-256 of the RGBA8 pixels from [`decode_png`], which is how [`png_is_identical`]
+/// compares textures. Unknown algorithms never match.
 fn hash_matches(data: &[u8], hash: &str) -> bool {
 	let Some((algorithm, expected_digest)) = hash.split_once(':') else {
 		return false;
@@ -1397,9 +1367,8 @@ fn parse_json(data: &[u8]) -> Option<serde_json::Value> {
 	serde_json::from_slice(strip_bom(data)).ok()
 }
 
-/// Writes JSON in a canonical form: no whitespace, and object keys sorted by their UTF-8 bytes.
-/// Documents with the same contents have the same canonical form, and the build script of
-/// mcchanges jars writes the same text.
+/// Writes JSON with no whitespace and keys sorted by UTF-8 bytes. Same contents give the same
+/// text, and the mcchanges jar build script writes it the same way.
 fn canonical_json(value: &serde_json::Value) -> String {
 	fn write(value: &serde_json::Value, out: &mut String) {
 		match value {
@@ -1438,10 +1407,9 @@ fn canonical_json(value: &serde_json::Value) -> String {
 	out
 }
 
-/// The hash of an entry of a language file, as stored in `.langkeys` files: the first `width` bytes
-/// of the SHA-256 digest of the key, a zero byte, and the value, read as a big endian number. The
-/// value is the canonical JSON of the value for JSON language files, and the text after the equals
-/// sign for legacy ones.
+/// Hash of a language entry in `.langkeys` files: the first `width` bytes of the SHA-256 of the
+/// key, a zero byte and the value, as a big endian number. The value is canonical JSON for JSON
+/// language files, or the text after the equals sign for legacy ones.
 fn language_key_hash(key: &str, value: &[u8], width: usize) -> u128 {
 	let mut hasher = Sha256::new();
 	hasher.update(key.as_bytes());
@@ -1492,9 +1460,8 @@ fn strip_bom(data: &[u8]) -> &[u8] {
 	data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data)
 }
 
-/// Checks whether two JSON documents have the same contents, regardless of how they are
-/// formatted or the order of their object keys. If any of them is not valid JSON, they
-/// are compared byte by byte.
+/// Tells if two JSON documents have the same contents, ignoring formatting and key order. If
+/// either is invalid JSON, they are compared byte by byte.
 fn json_is_identical(a: &[u8], b: &[u8]) -> bool {
 	if a == b {
 		return true;
@@ -1535,9 +1502,8 @@ fn reduce_json_language_file(
 	}
 }
 
-/// Gets the key and value of a line of a legacy language file. Like the game does, this
-/// ignores blank lines, comments, and lines without an equals sign, and does not trim anything
-/// but the line terminator.
+/// Gets the key and value of a legacy language file line, like the game: blank lines, comments
+/// and lines without `=` are ignored, and only the line terminator is trimmed.
 fn legacy_language_entry(line: &str) -> Option<(&str, &str)> {
 	let line = line.trim_end_matches(['\r', '\n']);
 
@@ -1556,9 +1522,8 @@ fn legacy_language_entries(data: &str) -> HashMap<&str, &str> {
 		.collect()
 }
 
-/// Removes the entries of a legacy language file (`key=value` lines) that the mcchanges language
-/// file has with the same value, which `is_mcchanges_entry` tells for a key and the value the
-/// game uses for it. Comments, blank lines and line endings are kept.
+/// Removes entries of a legacy language file (`key=value`) that the mcchanges file has with the
+/// same value, as `is_mcchanges_entry` tells. Comments, blank lines and line endings stay.
 fn reduce_legacy_language_file(
 	pack: &[u8],
 	is_mcchanges_entry: impl Fn(&str, &str) -> bool
@@ -1602,10 +1567,9 @@ fn reduce_legacy_language_file(
 	}
 }
 
-/// Checks whether two PNG images look the same in the game: they have the same size and
-/// pixels, regardless of how they were encoded. The color of fully transparent pixels is
-/// ignored, as it can't be seen. If either image can't be decoded, or it is too big to
-/// decode cheaply, they are compared byte by byte.
+/// Tells if two PNGs look the same in the game: same size and pixels, however encoded, ignoring
+/// the color of fully transparent pixels. If one can not be decoded cheaply, they are compared
+/// byte by byte.
 fn png_is_identical(a: &[u8], b: &[u8]) -> bool {
 	if a == b {
 		return true;

@@ -1213,9 +1213,9 @@ async fn files_stored_as_hashes_are_compared_by_hash() {
 	}
 }
 
-/// Tokens and key hashes below were computed by `build_mcchanges_jar.py`, so these tests check
-/// that the build script and PackSquash agree. They are the pixels of a 2x2 image, whose third
-/// pixel is fully transparent, and the canonical JSON of a document.
+/// The tokens and key hashes below come from `build_mcchanges_jar.py`, so these tests check that
+/// the script and PackSquash agree. They are the pixels of a 2x2 image whose third pixel is
+/// transparent, and the canonical JSON of a document.
 const HASHES_PIXELS: [u8; 16] = [255, 0, 0, 255, 0, 255, 0, 128, 9, 9, 9, 0, 1, 2, 3, 255];
 const HASHES_PNG_TOKEN: &str =
 	"png:2x2:f694ed61298646d789644a1250697762110dc2b61a986310f3abaa62601d6536";
@@ -1703,9 +1703,9 @@ fn squashing_with_a_hashes_jar_leaves_out_what_the_game_already_has() {
 	);
 }
 
-/// A language file in three versions, with the compact tokens that `build_mcchanges_compact.py`
-/// makes: 1.0 is `{"a": "1", "b": "2", "c": "3"}` (`langfull:`), 1.1 changes b, drops c and adds d
-/// (`langdelta:`), and 1.2 changes a (`langdelta:`). The files and digests are computed in Python.
+/// A language file in three versions with the compact tokens of `build_mcchanges_compact.py`: 1.0
+/// is `{"a": "1", "b": "2", "c": "3"}` (`langfull:`), 1.1 changes b, drops c and adds d
+/// (`langdelta:`), 1.2 changes a (`langdelta:`). Digests were computed in Python.
 const COMPACT_PATH: &str = "assets/minecraft/lang/es_es.json";
 const COMPACT_FULL: &str = "0a934f412f7d21f7a3d88d977a7b71a1d2d8137896948869";
 const COMPACT_FULL_DIGEST: &str = "d5667f7ec050db21476ba6aca2c4923c46f8d01931fed26a8f1eaf08b692923c";
@@ -1717,9 +1717,9 @@ const COMPACT_DELTA_2: &str = "0100000069603f60206d0f88d2d8137896948869";
 const COMPACT_DELTA_2_DIGEST: &str =
 	"9437d065f8dbb8285378d2b80143ad6d4d48e0a2e9ed601422ac157dcff4ba6a";
 
-/// What reducing a pack language file gives, for a compact jar with the three versions.
-/// `tamper_1_1` breaks the digest of the 1.1 key file, and `without_base` removes the `langfull:` file
-/// of 1.0, so that the chain of changes has no start.
+/// Reducing a pack language file with the three version compact jar. `tamper_1_1` breaks the
+/// digest of the 1.1 key file, `without_base` removes the `langfull:` file of 1.0 so the chain
+/// has no start.
 async fn compact_reduction(
 	version: &str,
 	pack: &[u8],

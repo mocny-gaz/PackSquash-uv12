@@ -1,9 +1,9 @@
-//! The debug log: a text file with everything that the program did and decided, with the details that are
-//! needed to find out what went wrong without the pack. It is written when the options file has `log = true`.
+//! The debug log: a text file with everything the program did and decided, with the detail needed
+//! to find a problem without the pack. It is written when the options file has `log = true`.
 //!
-//! The file gets every message that the program and the library send to the [`log`] crate, at every level, and
-//! the detailed messages of the library, which the console never shows. A logger that sits in front of the
-//! console logger does it, so the console keeps showing what it showed before.
+//! It gets every message of the program and the library at every level, including the library's
+//! detailed ones, which the console never shows. A logger in front of the console logger does
+//! this, so the console stays the same.
 
 use std::{
 	fmt::Write as _,

@@ -205,9 +205,8 @@ impl Model {
 		index_of("bulk_input_directory").is_some_and(|option| !self.text(option).is_empty())
 	}
 
-	/// Makes the options file. It has the changed options, or every option with `all`.
-	/// Tells if `optimise_mods` leaves OptiFine out, so its options are not used. With `auto`, the pack
-	/// decides when it is squashed, so the options stay.
+	/// Tells if `optimise_mods` leaves OptiFine out, so its options are not used. With `auto` the
+	/// pack decides when it is squashed, so the options stay.
 	pub fn optifine_off(&self) -> bool {
 		index_of("optimise_mods").is_some_and(|option| {
 			let items = self.items(option);
@@ -406,9 +405,9 @@ impl Model {
 	}
 }
 
-/// How many bytes Ctrl+Backspace (`forward` false) or Ctrl+Delete (`forward` true) remove, like Notepad: a word,
-/// which is a run of letters and digits or a run of other signs, and the spaces next to it. `before` is the text
-/// before the caret and `after` the text after it.
+/// How many bytes Ctrl+Backspace (`forward` false) or Ctrl+Delete (`forward` true) remove, like
+/// Notepad: a word (letters and digits, or other signs) and the spaces next to it. `before` and
+/// `after` are the text before and after the caret.
 pub fn word_length(before: &str, after: &str, forward: bool) -> usize {
 	let class = |c: char| {
 		if c.is_whitespace() {

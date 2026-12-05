@@ -104,10 +104,9 @@ impl Parser {
 
 		let found_unresolvable_moj_import = Cell::new(false);
 
-		// Minecraft 26.3 replaced #moj_import with the standard #include directive. Our
-		// preprocessor does not understand it, and it can't be resolved anyway, because included
-		// files may come from packs below this one. Treat it like an #moj_import that we couldn't
-		// expand: the shader is not transformed, and syntax errors are tentative
+		// Minecraft 26.3 replaced #moj_import with #include. Our preprocessor does not know it
+		// and can't resolve it, since included files may come from packs below. Treat it like an
+		// unresolved #moj_import: no transform, syntax errors are tentative.
 		let uses_include_directive = INCLUDE_DIRECTIVE.is_match(&source);
 
 		let mut preprocessor =

@@ -85,17 +85,13 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `true`
 	pub validate_pack_metadata_file: bool,
-	/// When `pack.mcmeta` does not pass the checks because of a small mistake that is known,
-	/// PackSquash repairs it, and writes the repaired file to the result. The known mistakes are
-	/// JSON that the game accepts but a strict reader rejects (trailing commas, single quotes,
-	/// names without quotes), decimal numbers like `15.0` and lists with more than two versions
-	/// for the pack format, and a `supported_formats` or `pack_format` that is present or missing
-	/// against the `min_format` and `max_format` of the pack. A `pack.mcmeta` that passes the
-	/// checks is not changed. Every change is shown in a notice.
+	/// Repairs a `pack.mcmeta` that fails the checks because of a known small mistake (trailing
+	/// commas, single quotes, unquoted names, numbers like `15.0`, too many versions in the pack
+	/// format, a wrong `supported_formats` or `pack_format`) and says what it changed. A
+	/// `pack.mcmeta` that passes is not touched.
 	///
-	/// This option only has effect when the `pack.mcmeta` file is read, which is controlled by
-	/// the options that [`validate_pack_metadata_file`](Self::validate_pack_metadata_file)
-	/// describes.
+	/// Only works when `pack.mcmeta` is read, see
+	/// [`validate_pack_metadata_file`](Self::validate_pack_metadata_file).
 	///
 	/// **Default value**: `true`
 	pub fix_pack_metadata: bool,
@@ -232,51 +228,35 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `true`
 	pub ignore_system_and_hidden_files: bool,
-	/// The edition of Minecraft the pack is for: `auto`, `java` or `bedrock`. Bedrock Edition packs
-	/// have a different structure and file formats than Java Edition ones, so PackSquash needs to
-	/// know which kind it is processing. By default, the edition is detected from the pack files.
+	/// The edition of the pack: `auto`, `java` or `bedrock`. `auto` looks at the pack files.
 	///
 	/// **Default value**: `auto`
 	pub pack_edition: PackEdition,
-	/// The path of a mcchanges pack that the pack being processed is meant to be layered on top
-	/// of. Typically, this is the vanilla game assets: either a directory with the extracted
-	/// contents of a game version client JAR, or the client JAR (or any other ZIP file) itself.
+	/// The mcchanges pack that this pack sits on top of, usually the vanilla assets: a folder
+	/// with an extracted client JAR, or the JAR (or any ZIP) itself.
 	///
-	/// When this option is set, pack files that are identical to the file with the same path in
-	/// the mcchanges pack are left out of the result ZIP file, as the game would load the same
-	/// file from the mcchanges anyway. This makes packs that only customize a few files of the
-	/// mcchanges much smaller. Textures are compared by their pixels, so differences in how they
-	/// were encoded do not matter, and the JSON files are compared by their contents, so
-	/// differences in formatting and key ordering do not matter either. A texture is only left
-	/// out if its animation metadata file, if any, is identical too, and vice versa.
+	/// Pack files identical to the same path in the mcchanges pack are left out, because the game
+	/// loads that file anyway. Textures are compared by pixels and JSON by contents, so encoding,
+	/// formatting and key order do not matter. A texture is only left out together with its
+	/// identical animation metadata. `pack.mcmeta` and `pack.png` always stay.
 	///
-	/// The mcchanges pack must match the game version the pack will be used with. The `pack.mcmeta`
-	/// and `pack.png` files are never left out. Be aware that if the pack is going to be used
-	/// together with other packs that sit below it, leaving out a file that is identical to the
-	/// mcchanges lets the files of those other packs show through.
+	/// It must match the game version of the pack. If other packs sit below this one, a file left
+	/// out lets theirs show through.
 	///
-	/// **Default value**: not set (do not compare pack files with any mcchanges pack)
+	/// **Default value**: not set
 	pub mcchanges_path: Option<PathBuf>,
-	/// The game version to use from the mcchanges pack, if it holds the assets of several game
-	/// versions in a single file or directory. It is not allowed for the other mcchanges packs. The
-	/// `mcchanges_path` option documents how a mcchanges pack can hold several versions.
+	/// The game version to use when the mcchanges pack holds several. See `mcchanges_path`.
 	///
-	/// If this option is not set, is empty, or is `auto`, the game version is chosen automatically:
-	/// the one whose files are identical to the most pack files, and the newest of them if several
-	/// versions tie. The pack files that identify the pack and the language files are not counted.
-	/// If no pack file is identical to a file of any version, the newest version is used, which
-	/// leaves out no file. A notice tells which version was chosen.
+	/// If it is not set, empty or `auto`, PackSquash picks the version with the most files
+	/// identical to the pack (the newest on a tie) and says which one. Pack identity files and
+	/// language files do not count. With no identical file it uses the newest version, which
+	/// leaves nothing out.
 	///
 	/// **Default value**: not set
 	pub mcchanges_version: Option<String>,
-	/// When a mcchanges pack is set with `mcchanges_path`, this option removes the entries of
-	/// language files (the `.json` files of modern versions and the `.lang` files of old ones, in
-	/// the `lang` directory of each namespace) that have the same value as the entry with the same
-	/// key in the language file of the mcchanges pack with the same path. The game falls back to the
-	/// mcchanges pack for the removed entries, so players see the same translations. Language files
-	/// that end up with no entries are left out of the result ZIP file.
-	///
-	/// This option has no effect if `mcchanges_path` is not set.
+	/// Removes language entries that have the same value in the language file of the mcchanges
+	/// pack with the same path. The game falls back to the mcchanges pack, so players see the
+	/// same text. Language files left with no entries are left out. Needs `mcchanges_path`.
 	///
 	/// **Default value**: `true`
 	#[serde(
@@ -284,13 +264,8 @@ pub struct GlobalOptions {
 		alias = "skip_language_keys_identical_to_mcchanges"
 	)]
 	pub skip_language_keys_identical_to_mcchanges: bool,
-	/// OptiFine custom sky entries are defined in `.properties` files that name the image they
-	/// use. Packs sometimes ship sky images that no entry names, either because they are
-	/// leftovers or because the entries that used them were removed. When this option is
-	/// enabled, PackSquash leaves those unused images out of the result ZIP file. If the pack has
-	/// no OptiFine custom sky entries at all, no image is considered unused.
-	///
-	/// This option has no effect unless `optimise_mods` contains OptiFine.
+	/// Leaves out OptiFine custom sky images that no sky entry uses. If the pack has no sky
+	/// entries, nothing counts as unused. Needs OptiFine in `optimise_mods`.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -300,15 +275,9 @@ pub struct GlobalOptions {
 		alias = "skip_unused_optifine_sky_images"
 	)]
 	pub skip_unused_optifine_sky_images: bool,
-	/// OptiFine custom sky entries name the image they use, and packs sometimes ship the same image
-	/// several times under different names. When this option is enabled, PackSquash merges the
-	/// identical images (byte by byte) of each directory into one: the first image in path order is
-	/// kept, the others are left out of the result ZIP file, and the sky entries of the same
-	/// directory that mention them are changed to use the kept image. An image is not merged if a
-	/// sky entry in another directory mentions its file name, as the entry may refer to another
-	/// image.
-	///
-	/// This option has no effect unless `optimise_mods` contains OptiFine.
+	/// Merges identical OptiFine sky images of a directory into the first one in path order, and
+	/// points the sky entries of that directory at it. An image that an entry of another
+	/// directory mentions by file name is not merged. Needs OptiFine in `optimise_mods`.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -318,22 +287,14 @@ pub struct GlobalOptions {
 		alias = "merge_identical_optifine_sky_images"
 	)]
 	pub merge_identical_optifine_sky_images: bool,
-	/// OptiFine custom sky entries are `.properties` files that name an image, which can be in any
-	/// directory of the pack. If the image is not in the pack, old versions of OptiFine ignore the
-	/// entry, but new versions draw the missing texture (a pink and black pattern) in the sky. When
-	/// this option is enabled, PackSquash leaves out the entries whose image is a file of the
-	/// `assets/minecraft/optifine` directory that the pack does not have. This is also useful to
-	/// fix the skies of a pack that is converted to another version. OptiFine loads the numbered
-	/// entries (`sky1.properties`, `sky2.properties`, ...) of a directory in order, and stops at the
-	/// first number that does not exist, so an entry is kept if an entry with a higher number is
-	/// kept, and PackSquash says so. Images of other directories are not checked, as the game or
-	/// another pack can provide them.
+	/// Leaves out sky entries whose image is missing from `assets/minecraft/optifine`. Old
+	/// OptiFine ignores them, new OptiFine draws the missing texture in the sky. OptiFine reads
+	/// `sky1`, `sky2`... in order and stops at the first missing number, so an entry stays if a
+	/// later one stays, and PackSquash says so. Other directories are not checked, because the
+	/// game or another pack can provide them.
 	///
-	/// **Do not use this option on a pack that is still being made.** If the image is going to be
-	/// added later, its entry is gone, and the work of adding it back is lost. It does not know
-	/// about images that other packs provide either.
-	///
-	/// This option has no effect unless `optimise_mods` contains OptiFine.
+	/// **Do not use it on a pack that is still being made.** An entry whose image comes later is
+	/// gone. Needs OptiFine in `optimise_mods`.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
@@ -343,23 +304,20 @@ pub struct GlobalOptions {
 		alias = "skip_optifine_sky_entries_with_missing_images"
 	)]
 	pub skip_optifine_sky_entries_with_missing_images: bool,
-	/// If `true`, PackSquash leaves out the OptiFine entries that are not connected to anything: connected textures,
-	/// custom items, custom animations, custom GUIs and custom colors entries whose files are all missing from the
-	/// pack, and the numbered connected textures tiles that no entry uses. Entries that use files that the game or
-	/// another pack can provide are kept. Do not use it on a pack that is still being made: a file that is added later
-	/// is not used by the entries that were left out.
-	///
-	/// This option has no effect unless `optimise_mods` contains OptiFine.
+	/// Leaves out OptiFine entries that connect to nothing: connected textures, custom items,
+	/// animations, GUIs and colors whose files are all missing, and connected texture tiles that
+	/// no entry uses. Entries that use files the game or another pack can provide stay. Not for
+	/// packs that are still being made. Needs OptiFine in `optimise_mods`.
 	///
 	/// **Default value**: `false`
 	#[cfg(feature = "optifine")]
 	#[doc(cfg(feature = "optifine"))]
 	#[serde(rename = "optifine_unused", alias = "skip_unused_optifine_entries")]
 	pub skip_unused_optifine_entries: bool,
-	/// If `true`, PackSquash replaces the calls to data pack functions that have a single command with that
-	/// command, and leaves the functions out of the pack. A function is only inlined when it is not a macro,
-	/// it is not in a function tag, and every mention of it in the pack is a call that PackSquash can replace.
-	/// Other data packs, command blocks, structures and players that call a function that is left out will fail.
+	/// Replaces calls to data pack functions that have one command with that command, and leaves
+	/// the functions out. A function that is a macro, is in a function tag or is mentioned in any
+	/// way that PackSquash can not replace stays. Other data packs, command blocks, structures
+	/// and players that call a left out function fail.
 	///
 	/// **Default value**: `false`
 	pub inline_functions: bool,
@@ -378,24 +336,17 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub bedrock_minify_manifest: bool,
-	/// If PackSquash can not optimize a file, because the file is not what its extension says (like an `.ogg`
-	/// file that does not have Vorbis audio), is damaged, or is not supported, it copies the file to the
-	/// result as it is, tells so, and goes on, instead of making the pack processing fail. This also
-	/// keeps the files that mods read in their own format. The file is not optimized, so it is as good or
-	/// as bad as it was. Only a file that fails to be read at all, or that fails after it was
-	/// partly written, still fails the operation. Set to `false` to make every file that can not be
-	/// optimized fail the operation.
+	/// Copies a file that PackSquash can not optimize (wrong format, damaged, unsupported) as it
+	/// is, says so, and goes on, instead of failing. This also keeps files that mods read in
+	/// their own format. Files that can not be read, or fail after being partly written, still
+	/// fail. Set `false` to fail on every file that can not be optimized.
 	///
 	/// **Default value**: `true`
 	pub copy_failed_files: bool,
-	/// PackSquash skips the files that it does not recognize, which keeps its output lean, but may
-	/// leave out files that mods read. When this option is enabled, every file in a directory of the
-	/// `assets` directory, like `assets/minecraft` or `assets/some_mod`, is added to the result ZIP
-	/// file, even if PackSquash does not recognize it, because it is in an unknown directory or has
-	/// an extension that it does not know, or because it is for another Minecraft version than the
-	/// one that the pack targets. The files that PackSquash does not recognize are copied as they are,
-	/// without any optimization. Files outside the `assets` directory are skipped as usual. It has
-	/// no effect on Bedrock Edition packs.
+	/// Adds the files PackSquash does not recognize (unknown folder, unknown extension, or
+	/// another Minecraft version) to the result as they are, when they are inside a folder of
+	/// `assets` like `assets/minecraft` or `assets/some_mod`, because mods may read them. Files
+	/// outside `assets` are skipped. No effect on Bedrock packs.
 	///
 	/// **Default value**: `true`
 	#[serde(
@@ -403,11 +354,10 @@ pub struct GlobalOptions {
 		alias = "include_unrecognized_asset_files"
 	)]
 	pub include_unrecognized_asset_files: bool,
-	/// PackSquash supports pack files added by mods. Every folder of `assets` besides `minecraft`
-	/// is another mod, and its files are optimized in the usual way. The mods listed here also get
-	/// their own special optimizations, for the files that only they read. `auto` makes PackSquash
-	/// look at the folders of the pack, and optimize the mods that it finds there. An array of mods
-	/// replaces that, and an empty array means that only the vanilla files are optimized.
+	/// The mods whose files get special optimizations. Every folder of `assets` besides
+	/// `minecraft` is a mod, and its files are optimized as usual anyway. `auto` finds the mods
+	/// in the pack folders, an array replaces that, and an empty array optimizes only the vanilla
+	/// files.
 	///
 	/// This option was called `optimise_mods` in the past, and that name still works.
 	///
@@ -547,9 +497,8 @@ impl GlobalOptions {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum PackEdition {
-	/// The edition is detected automatically. A pack that has a `manifest.json` file at its root
-	/// and no `pack.mcmeta` file is considered a Bedrock Edition pack, and any other pack is
-	/// considered a Java Edition pack.
+	/// Edition detection: a pack with `manifest.json` at its root and no `pack.mcmeta` is a
+	/// Bedrock pack, any other is a Java pack.
 	#[default]
 	Auto,
 	/// The pack is a Java Edition resource or data pack.
@@ -1426,10 +1375,9 @@ pub struct ShaderFileOptions {
 	///
 	/// **Default value**: `None` (`true` for every vertex and fragment shader)
 	pub is_top_level_shader: Option<bool>,
-	/// If `true`, PackSquash will rename the parameters and local variables of the functions of
-	/// minified top-level shaders to shorter names. Only shaders that PackSquash can fully
-	/// parse and rewrite are renamed. Names that are also declared outside the function are
-	/// never renamed.
+	/// Renames parameters and local variables of functions in minified top-level shaders to
+	/// shorter names. Only shaders PackSquash can fully rewrite change, and names that are also
+	/// declared outside the function stay.
 	///
 	/// **Default value**: `false`
 	#[serde(rename = "shader_rename_locals")]
@@ -1588,11 +1536,8 @@ pub struct CustomFileOptions {
 	/// the default behavior of skipping the file.
 	#[serde(default)]
 	pub force_include: bool,
-	/// If `true`, the file will be copied to the generated ZIP file as-is, without
-	/// any optimization or modification, even if PackSquash expects a file like it
-	/// and knows how to optimize it. Unlike `force_include`, this also applies to
-	/// files that PackSquash recognizes. A `false` value explicitly asks for the
-	/// default behavior.
+	/// Copies the file as it is, with no optimization, even if PackSquash knows the file type.
+	/// Unlike `force_include`, it also covers recognized files. `false` is the default behavior.
 	#[serde(default)]
 	pub copy_as_is: bool
 }

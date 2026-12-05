@@ -1,8 +1,7 @@
-//! The bulk mode: squashes every pack found in a directory, whether it is a directory or an archive.
-//!
-//! The mode finds the packs, decides where every result goes, runs the squash operation for each pack with
-//! the options of the options file, keeps going when one pack fails, and prints a report. It does not know
-//! how a pack is squashed: that is a function that the caller gives, which makes the mode testable.
+//! The bulk mode: squashes every pack found in a directory, as a folder or an archive. It finds
+//! the packs, decides where each result goes, squashes each with the options file, keeps going
+//! when one fails, and prints a report. How a pack is squashed is a function the caller gives,
+//! which makes the mode testable.
 
 use std::{
 	collections::HashSet,
@@ -178,10 +177,9 @@ impl Layout {
 	}
 }
 
-/// Where the results of an archive go. An archive with one pack and nothing else gives the file
-/// `directory/name.zip`. Any other archive gives the folder `directory/name`, which has inside what the archive
-/// has: a pack in a directory of the archive is a zip file in the same directory of the folder, and an archive inside
-/// the archive is handled like this one, with its own name.
+/// Where the results of an archive go. An archive with one pack and nothing else gives
+/// `directory/name.zip`. Any other gives the folder `directory/name` that mirrors the archive: a
+/// pack is a zip in the same place, an archive inside is handled the same way with its own name.
 #[derive(Debug, Clone)]
 struct Dest {
 	directory: PathBuf,
@@ -236,9 +234,9 @@ fn nesting_limit(search_depth: usize) -> usize {
 	search_depth.min(MAX_NESTING)
 }
 
-/// The most bytes of nested archives that are extracted together from a ZIP archive, which can give one file
-/// without reading the others. Archives of other formats have to be read from the start for every extraction, so
-/// all of the nested archives are extracted at once.
+/// Most bytes of nested archives extracted together from a ZIP, which can give one file without
+/// reading the others. Other formats are read from the start every time, so all nested archives
+/// are extracted at once.
 const NESTED_ZIP_BATCH_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Groups the names of nested archives, so that every group is extracted at once.
@@ -1143,11 +1141,11 @@ fn top_level_dest(env: &Env<'_>, archive: &Path, dest: &Dest, single: bool) -> (
 	)
 }
 
-/// Squashes the packs of one archive, and then the archives inside it. `source` tells where the archive is, for
-/// the labels. `nesting` is how many archives this one is inside of.
+/// Squashes the packs of one archive, then the archives inside it. `source` labels where the
+/// archive is, `nesting` is how deep it sits.
 ///
-/// The packs of the archive are extracted together, once, and deleted before the archives inside it are opened.
-/// The archives inside it are extracted in groups, and each one is deleted after it is done.
+/// The packs are extracted together once and deleted before the nested archives open. Those are
+/// extracted in groups, each deleted when done.
 #[allow(clippy::too_many_arguments)]
 fn process_archive(
 	env: &Env<'_>,
@@ -1338,10 +1336,10 @@ fn pack_names(stem: &str, source: &str, root: &str) -> (String, String) {
 	}
 }
 
-/// The size that counts as the input of a pack of an archive, when it is not the size of the files of the pack.
-/// A pack that is all of the archive counts as the size of the archive file, so that it is compared with its
-/// result as a file, both compressed. The files of a pack that is in a directory of a bigger archive can not be
-/// told apart from the others while they are compressed, so their size is counted extracted.
+/// The size that counts as the input of a pack from an archive, when it is not the size of the
+/// pack files. A pack that is the whole archive counts as the archive file size, so it is
+/// compared with its result as a compressed file. Files of a pack inside a bigger archive can not
+/// be told apart while compressed, so their extracted size counts.
 fn archive_pack_size(archive: &Path, root: &str) -> Option<u64> {
 	if root.is_empty() {
 		fs::metadata(archive).ok().map(|metadata| metadata.len())

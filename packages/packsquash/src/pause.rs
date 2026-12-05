@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 static IDLE: AtomicBool = AtomicBool::new(false);
 
-/// Asks the squashers of this process to stop taking new pack files (`true`), or to go on
-/// (`false`). The files in progress finish first, so the output is never cut in the middle of a
-/// file, and a paused squash gives the same output as one that was never paused.
+/// Asks the squashers of this process to stop taking new pack files (`true`) or go on (`false`).
+/// Files in progress finish first, so the output is never cut mid file and equals the output of a
+/// squash that never paused.
 pub fn request(paused: bool) {
 	REQUESTED.store(paused, Ordering::Release);
 }

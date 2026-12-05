@@ -595,9 +595,8 @@ impl PackFileAssetTypeMatches {
 		}
 	}
 
-	/// Returns a [`PackFileAssetTypeMatches`] that represents the given matches, in order of
-	/// preference. The first matched asset type whose file options are provided to
-	/// `process_data` is the one that gets used.
+	/// Returns a [`PackFileAssetTypeMatches`] for the given matches in order of preference. The
+	/// first matched type whose file options reach `process_data` is used.
 	pub(crate) fn of_asset_types(asset_types: &[PackFileAssetType]) -> Self {
 		Self {
 			matches: Cow::Owned(asset_types.to_vec())
@@ -640,9 +639,8 @@ impl PackFileAssetTypeMatches {
 			// However, some of the additional redundancy is mitigated thanks to the macro, and the fact that
 			// there are almost as many arms as asset types can make future additions easier, so it's not that bad
 			match asset_type {
-				// A file can be asked to be copied untouched whatever its asset type is. This arm
-				// goes first so that no other arm gets to process the file, and uses the custom
-				// asset type so that the path of the file is not changed either
+				// A file can be copied untouched whatever its asset type. This arm goes first,
+				// and uses the custom type so the path does not change.
 				_ if let Some(FileOptions::CustomFileOptions(CustomFileOptions {
 					copy_as_is: true,
 					..

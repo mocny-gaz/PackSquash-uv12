@@ -163,9 +163,8 @@ impl PackSquasher {
 	where
 		PackSquasherError: From<<O as TryInto<ProcessedSquashOptions>>::Error>
 	{
-		// The panic hook is global, and the contract above says it must not change while a run
-		// is executing. The tests run in threads of the same process (`cargo test`), and every
-		// one of them that squashes a pack changes the hook, so they take turns here
+		// The panic hook is global and must not change during a run, but tests share one process,
+		// so runs take turns here.
 		#[cfg(test)]
 		let _test_run_lock = TEST_RUN_LOCK
 			.lock()
@@ -235,9 +234,8 @@ impl PackSquasher {
 		);
 
 		if is_bedrock {
-			// Bedrock Edition's ZIP file reader has not been checked against the ZIP file
-			// structures that the less conformant levels use, so only the one that follows the
-			// specification to the letter is allowed
+			// Bedrock's ZIP reader was not checked against the structures of the less strict
+			// levels, so only the strictest is allowed.
 			if !matches!(
 				options_holder
 					.options
@@ -490,9 +488,9 @@ impl PackSquasher {
 				};
 				let mcchanges_path = mcchanges_path.as_path();
 
-				// A game version that is not set (or empty) makes every pack file be compared with the file
-				// with the same path in every version that changed it. "auto" chooses the one game version
-				// that has the most files identical to the pack. Both need a mcchanges pack with versions
+				// With no game version (or empty), each file is compared with every version that
+				// changed it. `auto` picks the version with the most identical files. Both need a
+				// versioned mcchanges pack.
 				let configured_version = global_options
 					.mcchanges_version
 					.as_deref()
@@ -897,9 +895,8 @@ impl PackSquasher {
 						)
 					);
 
-					// Files that do not change anything relative to the mcchanges pack are left out
-					// of the result ZIP file. Do this before any file is processed to not waste
-					// time optimizing files that are not going to be included anyway
+					// Files identical to the mcchanges pack are left out first, so no time goes
+					// into optimizing them.
 					if let Some(mcchanges) = &mcchanges
 						&& mcchanges.is_redundant(&*vfs, &pack_file_data).await
 					{
@@ -1246,10 +1243,8 @@ impl PackSquasher {
 						}
 					}
 
-					// The user can ask for the files that PackSquash does not recognize to be kept
-					// if they are in a directory of the assets directory, because mods may read
-					// them. They are copied as they are, like any custom file that is forced to be
-					// included
+					// Unrecognized files inside a folder of `assets` can be kept, because mods
+					// may read them. They are copied as they are, like forced files.
 					if include_unrecognized_asset_files
 						&& pack_file_data
 							.relative_path
@@ -1496,13 +1491,9 @@ impl PackFileStatus {
 		self.skipped
 	}
 
-	/// Checks whether this file was skipped because the squash options ask for files like
-	/// it to be left out of the result ZIP file, for example because it is identical to
-	/// the file with the same path in the mcchanges pack configured with the
-	/// `mcchanges_path` option. Unlike other skipped files, which PackSquash did not
-	/// recognize or deemed unnecessary on its own, these are expected, so they do not hint
-	/// at a problem. If this method returns `true`, [`skipped`](Self::skipped) returns
-	/// `true` too.
+	/// True when the squash options asked for this file to be left out, for example because it is
+	/// identical to the mcchanges file. This is expected, not a sign of a problem. When true,
+	/// [`skipped`](Self::skipped) is true too.
 	pub const fn intentionally_skipped(&self) -> bool {
 		self.intentionally_skipped
 	}

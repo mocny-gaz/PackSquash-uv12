@@ -78,9 +78,9 @@ fn summary(history: &[PartRecord], slots: usize, computer_threads: usize) -> Str
 	text
 }
 
-/// Packs the logs of the parts of a schedule, the schedule file and a summary in a tar.gz that is
-/// called `packsquash-schedule-1.tar.gz`, then 2, and so on, so that schedules do not overwrite each
-/// other. It goes next to the log of the first part. Nothing is made if no part wrote a log.
+/// Packs the part logs, the schedule file and a summary in `packsquash-schedule-1.tar.gz` (then
+/// 2, and so on, so schedules do not overwrite each other) next to the log of the first part.
+/// Nothing is made if no part wrote a log.
 pub fn pack_schedule(
 	history: &[PartRecord],
 	schedule_text: &str,

@@ -400,9 +400,9 @@ fn pump(
 	})
 }
 
-/// The parts that run now, each one as its own PackSquash run. The terminal and the window decide
-/// which part starts when. The runner gives the threads of the computer to the parts that run
-/// together, and reads their output.
+/// The parts that run now, each as its own PackSquash run. The terminal and the window decide
+/// which part starts when. The runner splits the computer's threads between parts that run
+/// together and reads their output.
 pub struct Runner {
 	slots: usize,
 	threads: usize,

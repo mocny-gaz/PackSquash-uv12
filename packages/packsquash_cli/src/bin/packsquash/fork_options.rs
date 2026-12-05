@@ -1,7 +1,6 @@
-//! Options that only the command-line program reads, and that are not part of the options of the
-//! `packsquash` library. They are global options of the options file, like the others, but they must be
-//! removed from the options file table before the rest is read as [`packsquash::config::SquashOptions`],
-//! because that struct treats every unknown key as the name of a file options table.
+//! Options that only the command line program reads. They are global options of the options file,
+//! but must be removed before the rest is read as [`packsquash::config::SquashOptions`], which
+//! treats every unknown key as a file options table.
 
 use std::path::{Path, PathBuf};
 
@@ -45,10 +44,10 @@ const DEFAULT_LOG_FILE_NAME: &str = "packsquash-debug.log";
 /// The most characters of the name of the input that are put in the name of the debug log file.
 const LOG_FILE_NAME_INPUT_LENGTH: usize = 60;
 
-/// The directory of the debug log file, if the options file does not give another one. It is where the output
-/// is. In the bulk mode, that is the output directory, or the input directory if there is none, because that is
-/// where the results go then (the parent of the input if the input is an archive). Otherwise, it is the
-/// directory of the output ZIP file. A blank result means the working directory.
+/// The directory of the debug log, if the options file gives none: where the output is. In bulk
+/// mode that is the output directory, or the input directory if there is none (the parent of the
+/// input if it is an archive). Otherwise it is the directory of the output ZIP. Blank means the
+/// working directory.
 pub fn default_log_directory(bulk: Option<&BulkOptions>, output_file_path: &Path) -> PathBuf {
 	match bulk {
 		Some(bulk) => bulk.output_directory.clone().unwrap_or_else(|| {
@@ -68,9 +67,9 @@ pub fn default_log_directory(bulk: Option<&BulkOptions>, output_file_path: &Path
 	}
 }
 
-/// The name of the debug log file, if the options file does not give another one: `packsquash-debug-NAME.log`,
-/// where NAME is the name of the input. The input is the pack directory, the archive (without its extension),
-/// or the bulk input directory. Characters that are not allowed in a file name become `_`.
+/// The name of the debug log, if the options file gives none: `packsquash-debug-NAME.log`, where
+/// NAME is the name of the input (pack directory, archive without extension, or bulk input
+/// directory). Characters not allowed in a file name become `_`.
 pub fn default_log_file_name(input: &Path) -> String {
 	let Some(file_name) = input.file_name().map(|name| name.to_string_lossy()) else {
 		return DEFAULT_LOG_FILE_NAME.to_string();
