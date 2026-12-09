@@ -149,6 +149,7 @@ impl BedrockFileKind {
 			Self::Json => Some(FileOptions::JsonFileOptions(JsonFileOptions {
 				// Keep the original order of the keys, which a tool or the game may rely on
 				sort_object_keys: false,
+				ignore_trailing_data: true,
 				..JsonFileOptions::default()
 			})),
 			Self::OggAudio | Self::WavAudio => {

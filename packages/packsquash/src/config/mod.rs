@@ -1144,7 +1144,11 @@ pub struct JsonFileOptions {
 	///
 	/// **Default value**: `true` (sort keys of JSON objects by their lexicographic order)
 	#[serde(rename = "sort_json_object_keys")]
-	pub sort_object_keys: bool
+	pub sort_object_keys: bool,
+	/// Whether to ignore what comes after the first JSON value. Bedrock Edition does, so its packs can end with
+	/// anything. Not an option of the options file.
+	#[serde(skip)]
+	pub ignore_trailing_data: bool
 }
 
 impl Default for JsonFileOptions {
@@ -1153,7 +1157,8 @@ impl Default for JsonFileOptions {
 			minify: true,
 			delete_bloat: true,
 			always_allow_comments: true,
-			sort_object_keys: true
+			sort_object_keys: true,
+			ignore_trailing_data: false
 		}
 	}
 }

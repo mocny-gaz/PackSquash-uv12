@@ -86,14 +86,18 @@ impl Decoder for OptimizerDecoder {
 		let allow_comments = self.optimization_settings.always_allow_comments
 			|| asset_type_has_comments_extension(self.asset_type);
 
+		let ignore_trailing_data = self.optimization_settings.ignore_trailing_data;
+
 		let parsed = if allow_comments {
-			UnboundedDepthJsonValue::deserialize(|| {
-				serde_json::de::IoRead::new(StripComments::new(strip_utf8_bom(src)))
-			})
+			UnboundedDepthJsonValue::deserialize(
+				|| serde_json::de::IoRead::new(StripComments::new(strip_utf8_bom(src))),
+				ignore_trailing_data
+			)
 		} else {
-			UnboundedDepthJsonValue::deserialize(|| {
-				serde_json::de::SliceRead::new(strip_utf8_bom(src))
-			})
+			UnboundedDepthJsonValue::deserialize(
+				|| serde_json::de::SliceRead::new(strip_utf8_bom(src)),
+				ignore_trailing_data
+			)
 		};
 
 		let mut json_value = match parsed {
@@ -111,7 +115,10 @@ impl Decoder for OptimizerDecoder {
 				}
 				let text = escape_control_characters_in_strings(&text);
 
-				UnboundedDepthJsonValue::deserialize(|| serde_json::de::SliceRead::new(&text))?
+				UnboundedDepthJsonValue::deserialize(
+					|| serde_json::de::SliceRead::new(&text),
+					ignore_trailing_data
+				)?
 			}
 			result => result?
 		};

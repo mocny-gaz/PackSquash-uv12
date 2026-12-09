@@ -663,3 +663,45 @@ fn tga_textures_stay_when_a_png_has_the_name_or_a_json_names_them() {
 
 	assert!(output.read("textures/blocks/grad.tga").is_some());
 }
+
+#[test]
+fn json_files_that_end_with_junk_and_hide_behind_comments_are_minified() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+
+	let padding = " \n".repeat(500);
+	let hidden = format!(
+		"/*\n{padding}*/\n{{\"\\u0061\\u0062\": [1, {{\"\\u0063\": \"\\u0064\"}}]}}\n{padding}\u{a0}"
+	);
+	write_file(pack_dir.path(), "sounds/hidden.json", hidden.as_bytes());
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+
+	assert_eq!(
+		output.read("sounds/hidden.json").as_deref(),
+		Some(br#"{"ab":[1,{"c":"d"}]}"#.as_slice())
+	);
+}
+
+#[test]
+fn json_files_with_a_second_value_in_java_packs_are_still_copied_as_they_are() {
+	let pack_dir = temp_dir();
+	let original = br#"{"a": 1} {"b": 2}"#;
+	write_file(
+		pack_dir.path(),
+		"pack.mcmeta",
+		br#"{"pack":{"pack_format":34,"description":"x"}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"assets/minecraft/lang/en_us.json",
+		original
+	);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+
+	assert_eq!(
+		output.read("assets/minecraft/lang/en_us.json").as_deref(),
+		Some(original.as_slice())
+	);
+}

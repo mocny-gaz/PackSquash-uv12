@@ -89,6 +89,11 @@ PackSquash only warns if `min_engine_version` is missing, if there is no
   syntax differs. PackSquash only removes the empty lines and the lines that start
   with `##`. A comment after a text stays, and no text changes. A file that gets no
   smaller is copied as it is.
+- **JSON that ends with junk:** the game reads the first JSON value of a file and ignores
+  what follows, so PackSquash does too. Some packs hide their JSON behind a long
+  comment, write every character as a `\uXXXX` escape and end the file with thousands
+  of blank lines. PackSquash reads the value, writes it minified and drops the rest.
+  On a real pack with 27 such files, that was 2.19 MB before and 66 KB after.
 - **Functions:** `.mcfunction` files lose the comments (lines that start with `#`),
   the empty lines and the indentation. PackSquash does not read the commands.
 - **World templates:** if a module of the manifest has the type `world_template`,

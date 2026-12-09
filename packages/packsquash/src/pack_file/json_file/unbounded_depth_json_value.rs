@@ -21,7 +21,8 @@ impl UnboundedDepthJsonValue {
 	/// avoid stack overflows. Such factory is assumed to be able to return an equivalent reader
 	/// potentially multiple times.
 	pub fn deserialize<'de, R: serde_json::de::Read<'de>>(
-		mut reader_factory: impl FnMut() -> R
+		mut reader_factory: impl FnMut() -> R,
+		ignore_trailing_data: bool
 	) -> Result<Self, serde_json::Error> {
 		let mut deserializer = serde_json::Deserializer::new(reader_factory());
 
@@ -49,7 +50,9 @@ impl UnboundedDepthJsonValue {
 
 		// Check that non-whitespace trailing characters are not present in the input, as they
 		// violate JSON specs and usually point to syntax errors that is worthwhile fixing
-		deserializer.end()?;
+		if !ignore_trailing_data {
+			deserializer.end()?;
+		}
 
 		Ok(Self {
 			value,
