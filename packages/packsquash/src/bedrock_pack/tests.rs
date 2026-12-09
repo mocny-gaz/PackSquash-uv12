@@ -206,7 +206,7 @@ fn files_are_classified_for_bedrock() {
 		("textures/pack_icon.png", true, BedrockFileKind::Texture)
 	] {
 		assert_eq!(
-			BedrockFileKind::of(path, skip_pack_icon, false, false),
+			BedrockFileKind::of(path, skip_pack_icon, false, false, false, false),
 			expected,
 			"{path}"
 		);
@@ -557,4 +557,109 @@ fn world_templates_are_left_alone() {
 			"{file}"
 		);
 	}
+}
+
+fn wav() -> Vec<u8> {
+	let samples: Vec<u8> = (0..4000_i32)
+		.map(|index| (((index as f32) * 0.1).sin() * 8000.0).round() as i16)
+		.flat_map(i16::to_le_bytes)
+		.collect();
+	let mut wav = b"RIFF".to_vec();
+
+	wav.extend((36 + samples.len() as u32).to_le_bytes());
+	wav.extend(b"WAVEfmt ");
+	wav.extend(16_u32.to_le_bytes());
+	wav.extend([1, 0, 1, 0]);
+	wav.extend(22050_u32.to_le_bytes());
+	wav.extend(44100_u32.to_le_bytes());
+	wav.extend([2, 0, 16, 0]);
+	wav.extend(b"data");
+	wav.extend((samples.len() as u32).to_le_bytes());
+	wav.extend(samples);
+	wav
+}
+
+#[test]
+fn wav_files_are_converted_only_when_asked() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(pack_dir.path(), "sounds/mob/x.wav", &wav());
+
+	let kept = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let converted = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_wav_to_ogg = true;
+	})
+	.output
+	.unwrap();
+
+	assert!(kept.read("sounds/mob/x.wav").is_some());
+	assert!(converted.read("sounds/mob/x.wav").is_none());
+	assert!(
+		converted
+			.read("sounds/mob/x.ogg")
+			.unwrap()
+			.starts_with(b"OggS")
+	);
+}
+
+fn tga() -> Vec<u8> {
+	let mut tga = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 64, 0, 32, 8];
+
+	for y in 0..64_u8 {
+		for x in 0..64_u8 {
+			tga.extend([x.wrapping_add(y), y * 3, x * 3, 255]);
+		}
+	}
+
+	tga
+}
+
+#[test]
+fn tga_textures_become_png_files_with_the_same_pixels() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(pack_dir.path(), "textures/blocks/grad.tga", &tga());
+
+	let converted = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let kept = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_tga_to_png = false;
+	})
+	.output
+	.unwrap();
+
+	assert!(kept.read("textures/blocks/grad.tga").is_some());
+	assert!(converted.read("textures/blocks/grad.tga").is_none());
+
+	let png = converted.read("textures/blocks/grad.png").unwrap();
+	let pixels = rgba_pixels(&png);
+
+	assert_eq!(pixels.len(), 64 * 64 * 4);
+	assert_eq!(pixels[..4], [0, 189, 63, 255]);
+	assert_eq!(pixels[(4 * 64 + 1) * 4..][..4], [3, 177, 60, 255]);
+}
+
+#[test]
+fn tga_textures_stay_when_a_png_has_the_name_or_a_json_names_them() {
+	let twin = temp_dir();
+	bedrock_pack(twin.path());
+	write_file(twin.path(), "textures/blocks/grad.tga", &tga());
+	let stone = fs::read(twin.path().join("textures/blocks/stone.png")).unwrap();
+	write_file(twin.path(), "textures/blocks/grad.png", &stone);
+
+	let output = squash(twin.path(), |_| {}).output.unwrap();
+
+	assert!(output.read("textures/blocks/grad.tga").is_some());
+
+	let named = temp_dir();
+	bedrock_pack(named.path());
+	write_file(named.path(), "textures/blocks/grad.tga", &tga());
+	write_file(
+		named.path(),
+		"textures/flipbook_textures.json",
+		br#"[{"flipbook_texture": "textures/blocks/grad.tga"}]"#
+	);
+
+	let output = squash(named.path(), |_| {}).output.unwrap();
+
+	assert!(output.read("textures/blocks/grad.tga").is_some());
 }

@@ -40,6 +40,10 @@ pub(crate) enum BedrockFileKind {
 	Json,
 	/// An audio file in Ogg Vorbis format.
 	OggAudio,
+	/// A WAV file that is converted to Ogg Vorbis.
+	WavAudio,
+	/// A TGA texture that is converted to PNG.
+	TgaTexture,
 	/// A file that is copied to the ZIP file as-is.
 	Passthrough,
 	/// A file that is expected to be skipped, because it is not part of a Bedrock pack.
@@ -55,7 +59,9 @@ impl BedrockFileKind {
 		relative_path: &str,
 		skip_pack_icon: bool,
 		minify_manifest: bool,
-		world_template: bool
+		world_template: bool,
+		wav_to_ogg: bool,
+		tga_to_png: bool
 	) -> Self {
 		if world_template {
 			return if skip_pack_icon && matches!(relative_path, "pack_icon.png" | "bug_pack_icon.png")
@@ -90,6 +96,8 @@ impl BedrockFileKind {
 			Some("png") => Self::Texture,
 			Some("json") => Self::Json,
 			Some("ogg") => Self::OggAudio,
+			Some("wav") if wav_to_ogg => Self::WavAudio,
+			Some("tga") if tga_to_png => Self::TgaTexture,
 			// Other formats (TGA, JPEG, WAV, FSB, materials...) have no safe optimization, but
 			// the game needs them.
 			_ => Self::Passthrough
@@ -114,6 +122,14 @@ impl BedrockFileKind {
 				PackFileAssetType::GenericOggVorbisAudio,
 				PackFileAssetType::Custom
 			]),
+			Self::TgaTexture => PackFileAssetTypeMatches::of_asset_types(&[
+				PackFileAssetType::BedrockTgaTexture,
+				PackFileAssetType::Custom
+			]),
+			Self::WavAudio => PackFileAssetTypeMatches::of_asset_types(&[
+				PackFileAssetType::GenericAudio,
+				PackFileAssetType::Custom
+			]),
 			Self::Passthrough | Self::Unknown | Self::ExcludedPackIcon => {
 				PackFileAssetTypeMatches::of_custom_asset_type()
 			}
@@ -124,7 +140,7 @@ impl BedrockFileKind {
 	/// provide any that apply to it.
 	pub(crate) fn default_file_options(self) -> Option<FileOptions> {
 		match self {
-			Self::Texture => Some(FileOptions::PngFileOptions(PngFileOptions {
+			Self::Texture | Self::TgaTexture => Some(FileOptions::PngFileOptions(PngFileOptions {
 				// Some Bedrock textures keep data in the alpha channel (ray tracing subsurface
 				// scattering, normal map height), so transparent pixels must not change.
 				skip_alpha_optimizations: true,
@@ -135,7 +151,9 @@ impl BedrockFileKind {
 				sort_object_keys: false,
 				..JsonFileOptions::default()
 			})),
-			Self::OggAudio => Some(FileOptions::AudioFileOptions(Default::default())),
+			Self::OggAudio | Self::WavAudio => {
+				Some(FileOptions::AudioFileOptions(Default::default()))
+			}
 			Self::Passthrough => Some(FileOptions::CustomFileOptions(CustomFileOptions {
 				force_include: true,
 				..CustomFileOptions::default()

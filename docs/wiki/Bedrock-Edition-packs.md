@@ -39,7 +39,9 @@ root of the ZIP file, not in a folder, which is also what PackSquash generates.
 | Any `.ogg` file | Optimized as Ogg Vorbis audio, with the audio options of your options file. |
 | Any `.mcfunction` file | The comments, the empty lines and the indentation are removed, unless [`bedrock_minify_functions`](Options-files.md#bedrock_minify_functions) is `false`. |
 | Any `.lang` file | The empty lines and the lines that start with `##` are removed, unless [`bedrock_minify_lang`](Options-files.md#bedrock_minify_lang) is `false`. |
-| Any other file in a folder (`.tga`, `.wav`, `.fsb`, `.material`...) | Copied as-is. |
+| Any `.wav` file | Copied as-is, or converted to Ogg Vorbis (**lossy**) with [`bedrock_wav_to_ogg`](Options-files.md#bedrock_wav_to_ogg). |
+| Any `.tga` file | Converted to PNG when that makes it smaller, unless [`bedrock_tga_to_png`](Options-files.md#bedrock_tga_to_png) is `false`. Not a pixel changes. |
+| Any other file in a folder (`.fsb`, `.material`...) | Copied as-is. |
 | Any other file at the root of the pack (`README.txt`, `packsquash.toml`...) | Skipped, and reported as skipped. |
 
 To include a file that PackSquash skips, or to copy a file as-is that PackSquash

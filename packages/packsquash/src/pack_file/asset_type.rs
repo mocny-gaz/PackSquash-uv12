@@ -137,6 +137,8 @@ pub enum PackFileAssetType {
 	Mtr3CustomGenericTexture,
 	/// Any texture in PNG format, with `.png` extension.
 	GenericTexture,
+	/// A Bedrock Edition TGA texture that was converted to PNG, which takes the `.png` extension.
+	BedrockTgaTexture,
 
 	/// A generic properties file added by OptiFine, with `.properties` extension.
 	#[cfg(feature = "optifine")]
@@ -303,6 +305,7 @@ impl PackFileAssetType {
 			}
 			#[cfg(feature = "mtr3")]
 			Self::Mtr3CustomGenericTexture => "assets/?*/**/?*.png",
+			Self::BedrockTgaTexture => "__bedrock_tga__/**/?*.tga",
 			Self::GenericTexture => {
 				// Some mods might accept textures in any resource location, but to keep things tidier
 				// and do some potentially unwanted PNG file cleanup, enforce them to be within a
@@ -462,6 +465,7 @@ impl PackFileAssetType {
 			#[cfg(feature = "mtr3")]
 			Self::Mtr3CustomGenericTexture => None,
 			Self::GenericTexture => None,
+			Self::BedrockTgaTexture => Some("png"),
 			#[cfg(feature = "optifine")]
 			Self::GenericProperties => None,
 			Self::VertexShader => None,
@@ -819,7 +823,7 @@ impl PackFileAssetTypeMatches {
 				{
 					return_pack_file_to_process_data!(PngFile, optimization_settings)
 				}
-				PackFileAssetType::GenericTexture
+				PackFileAssetType::GenericTexture | PackFileAssetType::BedrockTgaTexture
 					if let Some(FileOptions::PngFileOptions(optimization_settings)) =
 						file_options =>
 				{

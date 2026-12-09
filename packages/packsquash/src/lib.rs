@@ -67,6 +67,7 @@ pub mod vfs;
 
 mod bedrock_pack;
 mod bedrock_text;
+mod bedrock_tga;
 mod buffered_async_spooled_temp_file;
 #[cfg(test)]
 mod copy_as_is_tests;
@@ -656,7 +657,9 @@ impl PackSquasher {
 						.options
 						.global_options
 						.bedrock_minify_functions,
-					options_holder.options.global_options.bedrock_minify_lang
+					options_holder.options.global_options.bedrock_minify_lang,
+					options_holder.options.global_options.bedrock_wav_to_ogg,
+					options_holder.options.global_options.bedrock_tga_to_png
 				))
 			})
 			.map(Arc::new);
@@ -1095,7 +1098,14 @@ impl PackSquasher {
 							pack_file_data.relative_path.as_str(),
 							options_holder.options.global_options.skip_pack_icon,
 							options_holder.options.global_options.bedrock_minify_manifest,
-							bedrock_world_template
+							bedrock_world_template,
+							options_holder.options.global_options.bedrock_wav_to_ogg
+								&& bedrock_text.as_ref().is_some_and(|text| {
+									!text.keeps_wav(pack_file_data.relative_path.as_str())
+								}),
+							bedrock_text.as_ref().is_some_and(|text| {
+								text.converts_tga(pack_file_data.relative_path.as_str())
+							})
 						)
 					});
 

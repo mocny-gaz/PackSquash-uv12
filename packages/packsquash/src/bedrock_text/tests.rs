@@ -14,6 +14,8 @@ async fn scan(pack_dir: &Path, files: &[(&str, &str)]) -> BedrockText {
 		pack_dir,
 		IteratorTraversalOptions::default(),
 		true,
+		true,
+		true,
 		true
 	)
 	.await
@@ -78,4 +80,41 @@ async fn long_paths_get_a_notice() {
 	assert_eq!(bedrock_text.notices().len(), 1);
 	assert!(bedrock_text.notices()[0].starts_with("1 files have a path longer than 80 characters"));
 	assert!(bedrock_text.notices()[0].ends_with(&long));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn wav_files_with_an_ogg_twin_or_a_named_extension_are_kept() {
+	let pack_dir = temp_dir();
+	let bedrock_text = scan(
+		pack_dir.path(),
+		&[
+			("sounds/a.wav", "x"),
+			("sounds/a.ogg", "x"),
+			("sounds/b.WAV", "x")
+		]
+	)
+	.await;
+
+	assert!(bedrock_text.keeps_wav("sounds/a.wav"));
+	assert!(!bedrock_text.keeps_wav("sounds/b.WAV"));
+	assert!(
+		bedrock_text.notices()[0]
+			.starts_with("2 WAV files are converted to Ogg Vorbis, which is lossy")
+	);
+
+	let named = temp_dir();
+	let bedrock_text = scan(
+		named.path(),
+		&[
+			("sounds/c.wav", "x"),
+			(
+				"sounds/sound_definitions.json",
+				"{\"x\": {\"sounds\": [\"sounds/C.WAV\"]}}"
+			)
+		]
+	)
+	.await;
+
+	assert!(bedrock_text.keeps_wav("sounds/c.wav"));
+	assert!(bedrock_text.notices()[0].starts_with("The WAV files stay as they are"));
 }

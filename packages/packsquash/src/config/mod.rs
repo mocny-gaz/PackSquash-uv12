@@ -336,6 +336,19 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub bedrock_minify_manifest: bool,
+	/// If `true`, PackSquash converts the `.wav` files of Bedrock Edition packs to Ogg Vorbis, which is **lossy**:
+	/// the sound loses some quality, and the file gets much smaller. A `.wav` file stays as it is if the pack has an
+	/// `.ogg` file with the same name, or if `sound_definitions.json` or `music_definitions.json` names a `.wav`
+	/// file with its extension.
+	///
+	/// **Default value**: `false`
+	pub bedrock_wav_to_ogg: bool,
+	/// If `true`, PackSquash converts the `.tga` textures of Bedrock Edition packs to PNG when that makes them
+	/// smaller. The pixels do not change. A `.tga` file stays if the pack has a `.png` file with the same name, or
+	/// if any JSON file of the pack mentions `.tga`.
+	///
+	/// **Default value**: `true`
+	pub bedrock_tga_to_png: bool,
 	/// Copies a file that PackSquash can not optimize (wrong format, damaged, unsupported) as it
 	/// is, says so, and goes on, instead of failing. This also keeps files that mods read in
 	/// their own format. Files that can not be read, or fail after being partly written, still
@@ -448,6 +461,8 @@ impl Default for GlobalOptions {
 			bedrock_minify_functions: true,
 			bedrock_minify_lang: true,
 			bedrock_minify_manifest: false,
+			bedrock_wav_to_ogg: false,
+			bedrock_tga_to_png: true,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,
 			threads: hardware_threads,

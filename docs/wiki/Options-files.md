@@ -43,6 +43,8 @@
   - [`bedrock_minify_functions`](#bedrock_minify_functions)
   - [`bedrock_minify_lang`](#bedrock_minify_lang)
   - [`bedrock_minify_manifest`](#bedrock_minify_manifest)
+  - [`bedrock_wav_to_ogg`](#bedrock_wav_to_ogg)
+  - [`bedrock_tga_to_png`](#bedrock_tga_to_png)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
   - [`bulk_input_directory`](#bulk_input_directory)
@@ -1078,6 +1080,33 @@ the `.lang` files of Bedrock Edition packs. A comment after a text stays.
 
 If `true`, PackSquash minifies the `manifest.json` file of Bedrock Edition packs.
 Some tools read that file as text, so it stays readable by default.
+
+### `bedrock_wav_to_ogg`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash converts the `.wav` files of Bedrock Edition packs to Ogg
+Vorbis. **This is lossy**: the sound loses some quality, and the file gets much
+smaller. The game finds sounds by their path without the extension, so the
+definitions keep working. A `.wav` file stays as it is if the pack has an `.ogg`
+file with the same name, or if `sound_definitions.json` or `music_definitions.json`
+names a `.wav` file with its extension. Test the result in the game.
+
+### `bedrock_tga_to_png`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `true`
+
+If `true`, PackSquash converts the `.tga` textures of Bedrock Edition packs to PNG,
+when that makes them smaller. This is lossless: not a pixel changes. The game finds
+textures by their path without the extension, so the references keep working.
+PackSquash only reads TGA files it understands for sure: 24 or 32 bit color, or
+8 bit gray, plain or run length encoded. A `.tga` file stays as it is if the pack
+has a `.png` file with the same name, or if any JSON file of the pack mentions
+`.tga`.
 
 ### `archive_depth`
 

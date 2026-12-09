@@ -143,6 +143,26 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "bedrock_wav_to_ogg",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: convert .wav files to Ogg Vorbis (lossy)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_tga_to_png",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "true",
+		hint: "Bedrock: convert .tga textures to PNG when smaller (lossless)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "validate_pack_metadata_file",
 		tab: 0,
 		kind: Kind::Bool,
