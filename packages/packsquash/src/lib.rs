@@ -28,6 +28,7 @@ use tokio::sync::Semaphore;
 use tokio::sync::mpsc::Sender;
 use tokio::{fs::File, io::AsyncRead, runtime::Builder};
 
+use bedrock_obfuscation::BedrockObfuscation;
 use bedrock_pack::{BedrockFileKind, BedrockManifestError};
 use bedrock_text::BedrockText;
 use config::ProcessedSquashOptions;
@@ -65,6 +66,7 @@ pub mod pack_archive;
 pub mod pause;
 pub mod vfs;
 
+mod bedrock_obfuscation;
 mod bedrock_pack;
 mod bedrock_text;
 mod bedrock_tga;
@@ -638,10 +640,45 @@ impl PackSquasher {
 		}
 
 		let bedrock_world_template = is_bedrock
-			&& runtime.block_on(bedrock_pack::is_world_template(
+			&& runtime.block_on(bedrock_pack::has_module_type(
 				&*vfs,
-				&options_holder.options.pack_directory
+				&options_holder.options.pack_directory,
+				"world_template"
 			));
+		let bedrock_obfuscation = (is_bedrock
+			&& !bedrock_world_template
+			&& options_holder.options.global_options.bedrock_obfuscation
+			&& runtime.block_on(bedrock_pack::has_module_type(
+				&*vfs,
+				&options_holder.options.pack_directory,
+				"resources"
+			)))
+		.then(|| {
+			runtime.block_on(BedrockObfuscation::scan(
+				&*vfs,
+				&options_holder.options.pack_directory,
+				IteratorTraversalOptions {
+					ignore_system_and_hidden_files: options_holder
+						.options
+						.global_options
+						.ignore_system_and_hidden_files
+				}
+			))
+		})
+		.map(Arc::new);
+
+		if let (Some(notice), Some(pack_file_status_sender)) = (
+			bedrock_obfuscation
+				.as_ref()
+				.and_then(|obfuscation| obfuscation.notice()),
+			&pack_file_status_sender
+		) {
+			runtime
+				.block_on(
+					pack_file_status_sender.send(PackSquasherStatus::Notice(Cow::Owned(notice)))
+				)
+				.ok();
+		}
 		let bedrock_text = (is_bedrock && !bedrock_world_template)
 			.then(|| {
 				runtime.block_on(BedrockText::scan(
@@ -846,6 +883,7 @@ impl PackSquasher {
 				let fixed_pack_meta = fixed_pack_meta.clone();
 				let function_inliner = function_inliner.clone();
 				let bedrock_text = bedrock_text.clone();
+				let bedrock_obfuscation = bedrock_obfuscation.clone();
 				#[cfg(feature = "optifine")]
 				let sky_image_optimizer = sky_image_optimizer.clone();
 				#[cfg(feature = "optifine")]
@@ -1028,6 +1066,19 @@ impl PackSquasher {
 						file_data_override = Some(rewritten);
 					}
 
+					if let Some(bedrock_obfuscation) = &bedrock_obfuscation
+						&& !copy_as_is
+						&& let Some(rewritten) =
+							bedrock_obfuscation.rewritten(pack_file_data.relative_path.as_str())
+					{
+						detail!(
+							"{}: the references to renamed files are updated",
+							pack_file_data.relative_path.as_str()
+						);
+
+						file_data_override = Some(rewritten);
+					}
+
 					if let Some(function_inliner) = &function_inliner {
 						let relative_path = pack_file_data.relative_path.as_str();
 
@@ -1107,7 +1158,16 @@ impl PackSquasher {
 								text.converts_tga(pack_file_data.relative_path.as_str())
 							})
 						)
+						.obfuscated(
+							pack_file_data.relative_path.as_str(),
+							options_holder.options.global_options.bedrock_obfuscation
+						)
 					});
+
+					let output_path = bedrock_obfuscation
+						.as_ref()
+						.and_then(|obfuscation| obfuscation.renamed(pack_file_data.relative_path.as_str()))
+						.map(|path| RelativePath::from_inner(path.to_owned()));
 
 					if bedrock_file_kind == Some(BedrockFileKind::ExcludedPackIcon) {
 						if let Some(tx) = pack_file_status_sender {
@@ -1173,6 +1233,7 @@ impl PackSquasher {
 								&*vfs,
 								&asset_type_matches,
 								&pack_file_data,
+								output_path.as_ref(),
 								file_data_override.as_ref(),
 								&*pack_file_optimization_failed,
 								pack_file_status_sender.as_ref()
@@ -1271,6 +1332,7 @@ impl PackSquasher {
 							&*vfs,
 							&PackFileAssetTypeMatches::of_custom_asset_type(),
 							&pack_file_data,
+							output_path.as_ref(),
 							file_data_override.as_ref(),
 							&pack_file_optimization_failed,
 							pack_file_status_sender.as_ref()
@@ -1525,10 +1587,21 @@ async fn match_and_process_pack_file(
 	vfs: &impl VirtualFileSystem,
 	asset_type_matches: &PackFileAssetTypeMatches,
 	pack_file_data: &VfsPackFileIterEntry,
+	output_path: Option<&RelativePath<'static>>,
 	file_data_override: Option<&Arc<[u8]>>,
 	pack_file_optimization_failed: &AtomicBool,
 	pack_file_status_sender: Option<&Sender<PackSquasherStatus>>
 ) -> bool {
+	let renamed_pack_file_data;
+	let pack_file_data = if let Some(output_path) = output_path {
+		renamed_pack_file_data = VfsPackFileIterEntry {
+			relative_path: output_path.as_owned(),
+			file_path: pack_file_data.file_path.clone()
+		};
+		&renamed_pack_file_data
+	} else {
+		pack_file_data
+	};
 	let mut pack_file_open_error = None;
 	let mut vfs_file_meta = None;
 

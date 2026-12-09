@@ -1,0 +1,233 @@
+use std::path::Path;
+
+use super::*;
+use crate::mcchanges::tests::{temp_dir, write_file};
+use crate::vfs::os_fs::OsFilesystem;
+
+async fn scan(pack_dir: &Path, files: &[&str]) -> BedrockObfuscation {
+	for path in files {
+		write_file(pack_dir, path, b"{}");
+	}
+
+	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn json_files_of_the_folders_that_the_game_reads_by_identifier_get_random_names() {
+	let pack_dir = temp_dir();
+	let obfuscation = scan(
+		pack_dir.path(),
+		&[
+			"animations/a.animation.json",
+			"animations/sub/b.json",
+			"attachables/c.json",
+			"models/entity/d.geo.json",
+			"render_controllers/e.json",
+			"entity/f.json",
+			"animation_controllers/g.json",
+			"loot_tables/h.json",
+			"functions/i.mcfunction",
+			"sounds/sound_definitions.json",
+			"manifest.json",
+			"models/blocks/j.json"
+		]
+	)
+	.await;
+
+	let mut names = HashSet::new();
+
+	for (old, directory) in [
+		("animations/a.animation.json", "animations"),
+		("animations/sub/b.json", "animations/sub"),
+		("attachables/c.json", "attachables"),
+		("models/entity/d.geo.json", "models/entity"),
+		("render_controllers/e.json", "render_controllers"),
+		("entity/f.json", "entity"),
+		("animation_controllers/g.json", "animation_controllers")
+	] {
+		let new = obfuscation.renamed(old).unwrap();
+		let name = new.strip_prefix(&format!("{directory}/")).unwrap();
+
+		assert_eq!(name.len(), NAME_LENGTH + ".json".len(), "{new}");
+		assert!(name.ends_with(".json"));
+		assert!(names.insert(new.to_owned()));
+	}
+
+	for kept in [
+		"loot_tables/h.json",
+		"functions/i.mcfunction",
+		"sounds/sound_definitions.json",
+		"manifest.json",
+		"models/blocks/j.json"
+	] {
+		assert!(obfuscation.renamed(kept).is_none(), "{kept}");
+	}
+
+	assert!(
+		obfuscation
+			.notice()
+			.unwrap()
+			.starts_with("7 files are renamed to random names, 0 of them textures and sounds")
+	);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn names_are_different_on_every_run_and_never_take_an_existing_file() {
+	let pack_dir = temp_dir();
+	let files: Vec<String> = (0..200)
+		.map(|index| format!("attachables/{index}.json"))
+		.collect();
+	let files: Vec<&str> = files.iter().map(String::as_str).collect();
+
+	let first = scan(pack_dir.path(), &files).await;
+	let second = BedrockObfuscation::scan(
+		&OsFilesystem,
+		pack_dir.path(),
+		IteratorTraversalOptions::default()
+	)
+	.await;
+
+	assert_ne!(
+		first.renamed("attachables/0.json"),
+		second.renamed("attachables/0.json")
+	);
+
+	let new_names: HashSet<_> = first.renames.values().collect();
+
+	assert_eq!(new_names.len(), 200);
+	assert!(new_names.iter().all(|name| !files.contains(&name.as_str())));
+}
+
+async fn scan_with_content(pack_dir: &Path, files: &[(&str, &str)]) -> BedrockObfuscation {
+	for (path, content) in files {
+		write_file(pack_dir, path, content.as_bytes());
+	}
+
+	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+}
+
+fn rewritten_json(obfuscation: &BedrockObfuscation, path: &str) -> serde_json::Value {
+	serde_json::from_slice(&obfuscation.rewritten(path).unwrap()).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn referenced_textures_and_sounds_are_renamed_and_their_references_follow() {
+	let pack_dir = temp_dir();
+	let obfuscation = scan_with_content(
+		pack_dir.path(),
+		&[
+			("textures/custom/a.png", "x"),
+			("textures/custom/a.tga", "x"),
+			("textures/custom/unused.png", "x"),
+			("textures/blocks/stone.png", "x"),
+			("sounds/custom/s.ogg", "x"),
+			(
+				"textures/terrain_texture.json",
+				r#"{"texture_data": {"a": {"textures": "textures/custom/a"}, "stone": {"textures": "textures/blocks/stone"}}}"#
+			),
+			(
+				"sounds/sound_definitions.json",
+				r#"{"x": {"sounds": [{"name": "sounds/custom/s"}]}}"#
+			)
+		]
+	)
+	.await;
+
+	let new_a = obfuscation.renamed("textures/custom/a.png").unwrap();
+	let new_s = obfuscation.renamed("sounds/custom/s.ogg").unwrap();
+	let new_a_stem = new_a.strip_suffix(".png").unwrap();
+
+	assert_eq!(
+		obfuscation.renamed("textures/custom/a.tga"),
+		Some(format!("{new_a_stem}.tga").as_str())
+	);
+	assert!(new_a.starts_with("textures/custom/") && new_s.starts_with("sounds/custom/"));
+	assert!(obfuscation.renamed("textures/custom/unused.png").is_none());
+	assert!(obfuscation.renamed("textures/blocks/stone.png").is_none());
+	assert_eq!(
+		rewritten_json(&obfuscation, "textures/terrain_texture.json"),
+		serde_json::json!({"texture_data": {"a": {"textures": new_a_stem}, "stone": {"textures": "textures/blocks/stone"}}})
+	);
+	assert_eq!(
+		rewritten_json(&obfuscation, "sounds/sound_definitions.json"),
+		serde_json::json!({"x": {"sounds": [{"name": new_s.strip_suffix(".ogg").unwrap()}]}})
+	);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn references_with_an_extension_are_updated_with_it() {
+	let pack_dir = temp_dir();
+	let obfuscation = scan_with_content(
+		pack_dir.path(),
+		&[
+			("textures/ui/d.png", "x"),
+			(
+				"ui/screen.json",
+				r#"{"icon": {"texture": "textures/ui/d.png"}}"#
+			)
+		]
+	)
+	.await;
+
+	let new = obfuscation.renamed("textures/ui/d.png").unwrap();
+
+	assert_eq!(
+		rewritten_json(&obfuscation, "ui/screen.json"),
+		serde_json::json!({"icon": {"texture": new}})
+	);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn files_with_doubtful_references_keep_their_names() {
+	let pack_dir = temp_dir();
+	let obfuscation = scan_with_content(
+		pack_dir.path(),
+		&[
+			("textures/t/script.png", "x"),
+			("textures/t/embedded.png", "x"),
+			("textures/t/case.png", "x"),
+			("textures/t/key.png", "x"),
+			("textures/folder/inside.png", "x"),
+			("textures/sets/color.png", "x"),
+			("textures/sets/block.texture_set.json", r#"{"color": "color"}"#),
+			("textures/ok/ok.png", "x"),
+			("scripts/main.js", r#"const icon = "textures/t/script";"#),
+			(
+				"entity/e.json",
+				r#"{"molang": "v.x = 'textures/t/embedded'", "other": "textures/T/case", "textures/t/key": 1, "dir": "textures/folder/", "sets": "textures/sets/color", "ok": "textures/ok/ok"}"#
+			)
+		]
+	)
+	.await;
+
+	for kept in [
+		"textures/t/script.png",
+		"textures/t/embedded.png",
+		"textures/t/case.png",
+		"textures/t/key.png",
+		"textures/folder/inside.png",
+		"textures/sets/color.png"
+	] {
+		assert!(obfuscation.renamed(kept).is_none(), "{kept}");
+	}
+
+	assert!(obfuscation.renamed("textures/ok/ok.png").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn references_in_json_files_that_do_not_parse_are_found_in_their_text() {
+	let pack_dir = temp_dir();
+	let obfuscation = scan_with_content(
+		pack_dir.path(),
+		&[
+			("textures/t/broken.png", "x"),
+			("textures/t/fine.png", "x"),
+			("ui/a.json", "{ not json \"textures/t/broken\" "),
+			("ui/b.json", r#"{"t": "textures/t/fine"}"#)
+		]
+	)
+	.await;
+
+	assert!(obfuscation.renamed("textures/t/broken.png").is_none());
+	assert!(obfuscation.renamed("textures/t/fine.png").is_some());
+}

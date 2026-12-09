@@ -44,6 +44,8 @@ pub(crate) enum BedrockFileKind {
 	WavAudio,
 	/// A TGA texture that is converted to PNG.
 	TgaTexture,
+	/// A JSON file that is obfuscated.
+	ObfuscatedJson,
 	/// A file that is copied to the ZIP file as-is.
 	Passthrough,
 	/// A file that is expected to be skipped, because it is not part of a Bedrock pack.
@@ -104,6 +106,14 @@ impl BedrockFileKind {
 		}
 	}
 
+	pub(crate) fn obfuscated(self, relative_path: &str, obfuscate: bool) -> Self {
+		if obfuscate && self == Self::Json && relative_path != MANIFEST_FILE_NAME {
+			Self::ObfuscatedJson
+		} else {
+			self
+		}
+	}
+
 	/// Returns the asset type matches to use for a pack file of this kind. A custom asset type
 	/// match is always included so that users can ask for any file to be copied as-is.
 	pub(crate) fn asset_type_matches(self) -> PackFileAssetTypeMatches {
@@ -114,7 +124,7 @@ impl BedrockFileKind {
 			]),
 			// The comment-friendly asset type always accepts comments, and the file keeps
 			// its `.json` extension
-			Self::Json => PackFileAssetTypeMatches::of_asset_types(&[
+			Self::Json | Self::ObfuscatedJson => PackFileAssetTypeMatches::of_asset_types(&[
 				PackFileAssetType::GenericJsonWithComments,
 				PackFileAssetType::Custom
 			]),
@@ -146,12 +156,15 @@ impl BedrockFileKind {
 				skip_alpha_optimizations: true,
 				..PngFileOptions::default()
 			})),
-			Self::Json => Some(FileOptions::JsonFileOptions(JsonFileOptions {
-				// Keep the original order of the keys, which a tool or the game may rely on
-				sort_object_keys: false,
-				ignore_trailing_data: true,
-				..JsonFileOptions::default()
-			})),
+			Self::Json | Self::ObfuscatedJson => {
+				Some(FileOptions::JsonFileOptions(JsonFileOptions {
+					// Keep the original order of the keys, which a tool or the game may rely on
+					sort_object_keys: false,
+					ignore_trailing_data: true,
+					obfuscate: self == Self::ObfuscatedJson,
+					..JsonFileOptions::default()
+				}))
+			}
 			Self::OggAudio | Self::WavAudio => {
 				Some(FileOptions::AudioFileOptions(Default::default()))
 			}
@@ -207,17 +220,19 @@ async fn read_manifest<V: VirtualFileSystem>(
 	Ok(serde_json::from_reader(StripComments::new(data))?)
 }
 
-/// Tells whether the manifest of the pack says that it holds a world template, which is left as it is.
-pub(crate) async fn is_world_template<V: VirtualFileSystem>(vfs: &V, pack_directory: &Path) -> bool {
+/// Tells whether the manifest of the pack has a module of the given type.
+pub(crate) async fn has_module_type<V: VirtualFileSystem>(
+	vfs: &V,
+	pack_directory: &Path,
+	module_type: &str
+) -> bool {
 	read_manifest(vfs, pack_directory)
 		.await
 		.ok()
 		.and_then(|manifest| {
-			manifest["modules"].as_array().map(|modules| {
-				modules
-					.iter()
-					.any(|module| module["type"] == "world_template")
-			})
+			manifest["modules"]
+				.as_array()
+				.map(|modules| modules.iter().any(|module| module["type"] == module_type))
 		})
 		.unwrap_or(false)
 }

@@ -163,6 +163,16 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "bedrock_obfuscation",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: obfuscate the pack (random file names, escaped and padded JSON). Can not be undone",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "validate_pack_metadata_file",
 		tab: 0,
 		kind: Kind::Bool,

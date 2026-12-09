@@ -349,6 +349,17 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `true`
 	pub bedrock_tga_to_png: bool,
+	/// If `true`, PackSquash obfuscates Bedrock Edition packs, so the files are hard to read and edit, and the game
+	/// still reads them. It gives the JSON files of `animation_controllers`, `animations`, `attachables`, `entity`,
+	/// `models/entity` and `render_controllers` random names, which the game does not use because it finds those
+	/// files by the identifier inside. It writes every character of every JSON string as a `\uXXXX` escape, puts a
+	/// comment full of blank lines before the JSON, and thousands of blank lines and a no-break space after it. The
+	/// textures and sounds that a JSON file of the pack names get random names too, and those JSON files are updated
+	/// to match, unless a reference is not certain (see the documentation). The obfuscation can not be undone, because
+	/// the names are gone. `manifest.json` and `contents.json` stay as they are. Test the result in the game.
+	///
+	/// **Default value**: `false`
+	pub bedrock_obfuscation: bool,
 	/// Copies a file that PackSquash can not optimize (wrong format, damaged, unsupported) as it
 	/// is, says so, and goes on, instead of failing. This also keeps files that mods read in
 	/// their own format. Files that can not be read, or fail after being partly written, still
@@ -463,6 +474,7 @@ impl Default for GlobalOptions {
 			bedrock_minify_manifest: false,
 			bedrock_wav_to_ogg: false,
 			bedrock_tga_to_png: true,
+			bedrock_obfuscation: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,
 			threads: hardware_threads,
@@ -1148,7 +1160,11 @@ pub struct JsonFileOptions {
 	/// Whether to ignore what comes after the first JSON value. Bedrock Edition does, so its packs can end with
 	/// anything. Not an option of the options file.
 	#[serde(skip)]
-	pub ignore_trailing_data: bool
+	pub ignore_trailing_data: bool,
+	/// Whether to write every character of every string as a `\uXXXX` escape, and to pad the file with
+	/// comments and blank lines. Not an option of the options file.
+	#[serde(skip)]
+	pub obfuscate: bool
 }
 
 impl Default for JsonFileOptions {
@@ -1158,7 +1174,8 @@ impl Default for JsonFileOptions {
 			delete_bloat: true,
 			always_allow_comments: true,
 			sort_object_keys: true,
-			ignore_trailing_data: false
+			ignore_trailing_data: false,
+			obfuscate: false
 		}
 	}
 }

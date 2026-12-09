@@ -233,6 +233,11 @@ impl ZipArchive {
 	}
 
 	/// Returns whether the archive has a file entry with the given name.
+	#[cfg(test)]
+	pub fn names(&self) -> Vec<String> {
+		self.entries.keys().cloned().collect()
+	}
+
 	pub fn contains(&self, name: &str) -> bool {
 		self.entries.contains_key(name)
 	}

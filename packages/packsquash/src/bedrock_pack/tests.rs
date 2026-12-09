@@ -705,3 +705,176 @@ fn json_files_with_a_second_value_in_java_packs_are_still_copied_as_they_are() {
 		Some(original.as_slice())
 	);
 }
+
+fn first_json_value(data: &[u8]) -> serde_json::Value {
+	use serde::Deserialize;
+
+	serde_json::Value::deserialize(&mut serde_json::Deserializer::from_reader(
+		json_comments::StripComments::new(data)
+	))
+	.unwrap()
+}
+
+#[test]
+fn obfuscated_packs_have_random_file_names_and_escaped_padded_json() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(
+		pack_dir.path(),
+		"animations/walk.animation.json",
+		br#"{"format_version": "1.8.0", "animations": {"animation.walk": {"loop": true}}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"loot_tables/chest.json",
+		br#"{"pools": []}"#
+	);
+
+	let plain = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let obfuscated = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_obfuscation = true;
+	})
+	.output
+	.unwrap();
+
+	assert!(plain.read("animations/walk.animation.json").is_some());
+	assert!(obfuscated.read("animations/walk.animation.json").is_none());
+	assert_eq!(
+		obfuscated.read("manifest.json"),
+		plain.read("manifest.json")
+	);
+
+	let renamed: Vec<_> = obfuscated
+		.names()
+		.into_iter()
+		.filter(|name| name.starts_with("animations/"))
+		.collect();
+
+	assert_eq!(renamed.len(), 1);
+
+	let data = obfuscated.read(&renamed[0]).unwrap();
+	let text = String::from_utf8(data.clone()).unwrap();
+
+	assert!(text.starts_with("/*\n"));
+	assert!(text.ends_with('\u{a0}'));
+	assert!(text.contains("\\u0061\\u006e\\u0069\\u006d\\u0061"));
+	assert!(!text.contains("animation.walk"));
+	assert_eq!(
+		first_json_value(&data),
+		serde_json::json!({"format_version": "1.8.0", "animations": {"animation.walk": {"loop": true}}})
+	);
+
+	let loot = obfuscated.read("loot_tables/chest.json").unwrap();
+
+	assert!(loot.starts_with(b"/*"));
+	assert_eq!(first_json_value(&loot), serde_json::json!({"pools": []}));
+}
+
+#[test]
+fn packs_without_resources_are_obfuscated_but_not_renamed_and_templates_are_left_alone() {
+	let behavior = temp_dir();
+	bedrock_pack(behavior.path());
+	write_file(
+		behavior.path(),
+		"manifest.json",
+		MANIFEST.replace("resources", "data").as_bytes()
+	);
+	write_file(behavior.path(), "animations/a.json", br#"{"a": 1}"#);
+
+	let output = squash(behavior.path(), |options| {
+		options.global_options.bedrock_obfuscation = true;
+	})
+	.output
+	.unwrap();
+
+	assert!(output.read("animations/a.json").unwrap().starts_with(b"/*"));
+
+	let template = temp_dir();
+	bedrock_pack(template.path());
+	write_file(
+		template.path(),
+		"manifest.json",
+		MANIFEST.replace("resources", "world_template").as_bytes()
+	);
+	write_file(template.path(), "animations/a.json", br#"{"a": 1}"#);
+
+	let output = squash(template.path(), |options| {
+		options.global_options.bedrock_obfuscation = true;
+	})
+	.output
+	.unwrap();
+
+	assert_eq!(
+		output.read("animations/a.json").as_deref(),
+		Some(br#"{"a": 1}"#.as_slice())
+	);
+}
+
+#[test]
+fn renamed_textures_and_sounds_keep_working_through_the_json_that_names_them() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+
+	let stone = fs::read(pack_dir.path().join("textures/blocks/stone.png")).unwrap();
+
+	write_file(pack_dir.path(), "textures/custom/gem.png", &stone);
+	write_file(pack_dir.path(), "textures/custom/grad.tga", &tga());
+	write_file(pack_dir.path(), "sounds/custom/ping.wav", &wav());
+	write_file(
+		pack_dir.path(),
+		"textures/terrain_texture.json",
+		br#"{"texture_data": {"gem": {"textures": "textures/custom/gem"}, "grad": {"textures": "textures/custom/grad"}, "stone": {"textures": "textures/blocks/stone"}}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"sounds/sound_definitions.json",
+		br#"{"format_version": "1.14.0", "sound_definitions": {"custom.ping": {"sounds": ["sounds/custom/ping"]}}}"#
+	);
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_obfuscation = true;
+		options.global_options.bedrock_wav_to_ogg = true;
+	})
+	.output
+	.unwrap();
+
+	let names = output.names();
+
+	for gone in [
+		"textures/custom/gem.png",
+		"textures/custom/grad.tga",
+		"textures/custom/grad.png",
+		"sounds/custom/ping.wav"
+	] {
+		assert!(!names.contains(&gone.to_owned()), "{gone}");
+	}
+
+	let terrain = first_json_value(&output.read("textures/terrain_texture.json").unwrap());
+	let data = &terrain["texture_data"];
+	let gem = data["gem"]["textures"].as_str().unwrap();
+	let grad = data["grad"]["textures"].as_str().unwrap();
+
+	assert_eq!(data["stone"]["textures"], "textures/blocks/stone");
+	assert!(gem.starts_with("textures/custom/") && grad.starts_with("textures/custom/"));
+	assert_eq!(
+		rgba_pixels(&output.read(&format!("{gem}.png")).unwrap()),
+		rgba_pixels(&stone)
+	);
+	assert_eq!(
+		rgba_pixels(&output.read(&format!("{grad}.png")).unwrap()).len(),
+		64 * 64 * 4
+	);
+
+	let sounds = first_json_value(&output.read("sounds/sound_definitions.json").unwrap());
+	let ping = sounds["sound_definitions"]["custom.ping"]["sounds"][0]
+		.as_str()
+		.unwrap();
+
+	assert!(ping.starts_with("sounds/custom/") && ping != "sounds/custom/ping");
+	assert!(
+		output
+			.read(&format!("{ping}.ogg"))
+			.unwrap()
+			.starts_with(b"OggS")
+	);
+}

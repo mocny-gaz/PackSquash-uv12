@@ -1,6 +1,9 @@
 //! Contains code to optimize JSON files.
 
-use std::{borrow::Cow, io::Read as _};
+use std::{
+	borrow::Cow,
+	io::{self, Read as _, Write}
+};
 
 use bytes::{BufMut, BytesMut};
 use json_comments::StripComments;
@@ -167,7 +170,19 @@ impl Decoder for OptimizerDecoder {
 		}
 
 		// Serialize the JSON value to the buffer and get a nice description string
-		let description = if self.optimization_settings.minify {
+		let description = if self.optimization_settings.obfuscate {
+			json_writer.write_all(b"/*\n")?;
+			json_writer.write_all(&b" \n".repeat(OBFUSCATION_PADDING_LINES))?;
+			json_writer.write_all(b"*/\n")?;
+			json_value.serialize(&mut serde_json::Serializer::with_formatter(
+				&mut json_writer,
+				EscapingFormatter
+			))?;
+			json_writer.write_all(b"\n")?;
+			json_writer.write_all(&b" \n".repeat(OBFUSCATION_PADDING_LINES))?;
+			json_writer.write_all("\u{a0}".as_bytes())?;
+			concat_debloated_suffix!("Obfuscated")
+		} else if self.optimization_settings.minify {
 			json_value.serialize(&mut serde_json::Serializer::new(&mut json_writer))?;
 			concat_debloated_suffix!("Minified")
 		} else {
@@ -278,5 +293,23 @@ const fn asset_type_has_comments_extension(asset_type: PackFileAssetType) -> boo
 		#[cfg(feature = "mtr3")]
 		PackFileAssetType::Mtr3CustomTrainModelWithComments => true,
 		_ => false
+	}
+}
+
+const OBFUSCATION_PADDING_LINES: usize = 2000;
+
+struct EscapingFormatter;
+
+impl serde_json::ser::Formatter for EscapingFormatter {
+	fn write_string_fragment<W: ?Sized + Write>(
+		&mut self,
+		writer: &mut W,
+		fragment: &str
+	) -> io::Result<()> {
+		for unit in fragment.encode_utf16() {
+			write!(writer, "\\u{unit:04x}")?;
+		}
+
+		Ok(())
 	}
 }

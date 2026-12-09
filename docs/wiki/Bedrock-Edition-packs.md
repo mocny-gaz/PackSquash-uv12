@@ -94,6 +94,16 @@ PackSquash only warns if `min_engine_version` is missing, if there is no
   comment, write every character as a `\uXXXX` escape and end the file with thousands
   of blank lines. PackSquash reads the value, writes it minified and drops the rest.
   On a real pack with 27 such files, that was 2.19 MB before and 66 KB after.
+- **Obfuscation:** with [`bedrock_obfuscation`](Options-files.md#bedrock_obfuscation),
+  PackSquash makes a pack hard to read and edit. The game finds the JSON files of
+  `animation_controllers`, `animations`, `attachables`, `entity`, `models/entity` and
+  `render_controllers` by the identifier inside, so they get random names. Every JSON
+  file gets a comment of blank lines before it, every character of its strings written
+  as a `\uXXXX` escape, and thousands of blank lines and a no-break space after it. The
+  game reads the first JSON value and ignores the rest. `manifest.json` stays as it
+  is, and so does a world template. Textures and sounds that a JSON file of the pack names
+  get random names too, and those JSON files are rewritten to match. It can not be
+  undone, because the names are gone. Test the result in the game.
 - **Functions:** `.mcfunction` files lose the comments (lines that start with `#`),
   the empty lines and the indentation. PackSquash does not read the commands.
 - **World templates:** if a module of the manifest has the type `world_template`,

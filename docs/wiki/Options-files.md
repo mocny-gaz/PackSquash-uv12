@@ -45,6 +45,7 @@
   - [`bedrock_minify_manifest`](#bedrock_minify_manifest)
   - [`bedrock_wav_to_ogg`](#bedrock_wav_to_ogg)
   - [`bedrock_tga_to_png`](#bedrock_tga_to_png)
+  - [`bedrock_obfuscation`](#bedrock_obfuscation)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
   - [`bulk_input_directory`](#bulk_input_directory)
@@ -1107,6 +1108,39 @@ PackSquash only reads TGA files it understands for sure: 24 or 32 bit color, or
 8 bit gray, plain or run length encoded. A `.tga` file stays as it is if the pack
 has a `.png` file with the same name, or if any JSON file of the pack mentions
 `.tga`.
+
+### `bedrock_obfuscation`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash obfuscates Bedrock Edition packs, so the files are hard to read
+and edit, and the game still reads them:
+
+- The JSON files of `animation_controllers`, `animations`, `attachables`, `entity`,
+  `models/entity` and `render_controllers` get random names. The game does not use
+  those names, because it finds the files by the identifier inside. This needs a
+  `resources` module in the manifest. The new names are in the debug log.
+- Every JSON file gets a comment full of blank lines before the JSON, every character
+  of every string written as a `\uXXXX` escape, and 2000 blank lines and a no-break
+  space after it. The game reads the first JSON value and ignores the rest.
+
+- The textures (`png`, `tga`, `jpg`) under `textures/` and the sounds (`ogg`, `wav`,
+  `fsb`, `mp3`) under `sounds/` get random names in the same folder, and every JSON
+  string in the pack that names them (with or without the extension) is rewritten.
+  A file keeps its name when it is not certain that every use is found:
+  - no JSON file of the pack names it (it may replace a vanilla file),
+  - its name is one of the vanilla Bedrock files,
+  - a script, function or language file, or a JSON file that PackSquash can not read,
+    has its path in the text,
+  - a JSON string only contains its path, has other letter case, is a key, or is a
+    folder path that starts with it,
+  - a `.texture_set.json` file is in the same folder.
+
+`manifest.json` and `contents.json` stay as they are, and so does a world template.
+**The obfuscation can not be undone**, because the names are gone. Test the result in
+the game.
 
 ### `archive_depth`
 
