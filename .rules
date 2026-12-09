@@ -9,4 +9,5 @@
 - Delete dead code. Don't comment out.
 - Natural human text in errors, descriptions, toasts. No dashes, no robotic phrasing. Descriptions start capitalized, end with period.
 - One patch per concern. But when updating keep everything consistent with each other.
+- Patches have to be consisnt in a chain. Always pull repo to see whats applied.
 - Be efficient with resource usage. Don't waste limit/tokens
