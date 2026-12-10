@@ -7,7 +7,7 @@ use std::{
 
 use bytes::{BufMut, BytesMut};
 use json_comments::StripComments;
-use serde_json::Value;
+use serde_json::{Number, Value};
 use thiserror::Error;
 use tokio::io::AsyncRead;
 use tokio_util::codec::{Decoder, FramedRead};
@@ -62,6 +62,41 @@ pub enum OptimizationError {
 }
 
 thread_local!(static DEBLOATER: Debloater = const { Debloater::new() });
+
+/// Rounds every decimal number of the value to 4 decimals. A number that becomes whole is
+/// written as an integer.
+fn round_numbers(value: &mut Value) {
+	const SCALE: f64 = 10_000.0;
+
+	let mut pending = vec![value];
+
+	while let Some(value) = pending.pop() {
+		match value {
+			Value::Number(number) => {
+				let Some(decimal) = number.as_f64().filter(|_| number.is_f64()) else {
+					continue;
+				};
+
+				// Larger numbers have no decimals to lose, and the scaling could change them
+				if decimal.abs() >= 1e9 {
+					continue;
+				}
+
+				let rounded = (decimal * SCALE).round() / SCALE;
+				if let Some(rounded) = if rounded.fract() == 0.0 {
+					Some(Number::from(rounded as i64))
+				} else {
+					Number::from_f64(rounded)
+				} {
+					*number = rounded;
+				}
+			}
+			Value::Array(items) => pending.extend(items.iter_mut()),
+			Value::Object(entries) => pending.extend(entries.values_mut()),
+			_ => {}
+		}
+	}
+}
 
 // FIXME: actual framing?
 // (i.e. do not hold the entire file in memory before decoding, so that frame != file)
@@ -148,6 +183,22 @@ impl Decoder for OptimizerDecoder {
 		} else {
 			false
 		};
+
+		if self.optimization_settings.round_numbers
+			|| (self.optimization_settings.round_model_numbers
+				&& matches!(
+					self.asset_type,
+					PackFileAssetType::MinecraftModel
+						| PackFileAssetType::MinecraftModelWithComments
+						| PackFileAssetType::OptifineCustomEntityModel
+						| PackFileAssetType::OptifineCustomEntityModelWithComments
+						| PackFileAssetType::OptifineCustomEntityModelPart
+						| PackFileAssetType::OptifineCustomEntityModelPartWithComments
+						| PackFileAssetType::OptifineVanillaItemModel
+						| PackFileAssetType::OptifineVanillaItemModelWithComments
+				)) {
+			json_value.with_safe_stack_mut(round_numbers);
+		}
 
 		// Sort the keys of all JSON objects, if requested and the JSON is not so deep that it could
 		// cause too much memory to be allocated. On a small corpus of 4 resource packs, this provided

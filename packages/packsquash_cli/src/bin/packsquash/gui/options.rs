@@ -163,6 +163,16 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "round_numbers",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Round decimal numbers in models (Java) and in models, animations and particles (Bedrock) to 4 decimals (lossy)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "bedrock_obfuscation",
 		tab: 0,
 		kind: Kind::Bool,

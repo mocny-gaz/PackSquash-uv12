@@ -45,6 +45,7 @@
   - [`bedrock_minify_manifest`](#bedrock_minify_manifest)
   - [`bedrock_wav_to_ogg`](#bedrock_wav_to_ogg)
   - [`bedrock_tga_to_png`](#bedrock_tga_to_png)
+  - [`round_numbers`](#round_numbers)
   - [`bedrock_obfuscation`](#bedrock_obfuscation)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
@@ -1108,6 +1109,19 @@ PackSquash only reads TGA files it understands for sure: 24 or 32 bit color, or
 8 bit gray, plain or run length encoded. A `.tga` file stays as it is if the pack
 has a `.png` file with the same name, or if any JSON file of the pack mentions
 `.tga`.
+
+### `round_numbers`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash rounds the decimal numbers of model JSON files to 4 decimals,
+and writes the numbers that become whole as integers. In Java Edition packs, this
+affects block and item models and OptiFine models. In Bedrock Edition packs, it
+affects the JSON files in the `models`, `animations` and `particles` folders. **This is
+lossy**: a number changes by 0.00005 at most. Files from tools like Blockbench, which
+write many decimals, lose the most size. Test the result in the game.
 
 ### `bedrock_obfuscation`
 

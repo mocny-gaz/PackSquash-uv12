@@ -46,6 +46,10 @@ pub(crate) enum BedrockFileKind {
 	TgaTexture,
 	/// A JSON file that is obfuscated.
 	ObfuscatedJson,
+	/// A JSON file whose decimal numbers are rounded.
+	RoundedJson,
+	/// A JSON file that is obfuscated and whose decimal numbers are rounded.
+	ObfuscatedRoundedJson,
 	/// A file that is copied to the ZIP file as-is.
 	Passthrough,
 	/// A file that is expected to be skipped, because it is not part of a Bedrock pack.
@@ -106,11 +110,28 @@ impl BedrockFileKind {
 		}
 	}
 
-	pub(crate) fn obfuscated(self, relative_path: &str, obfuscate: bool) -> Self {
-		if obfuscate && self == Self::Json && relative_path != MANIFEST_FILE_NAME {
-			Self::ObfuscatedJson
+	pub(crate) fn rounded(self, relative_path: &str, round: bool) -> Self {
+		if round
+			&& self == Self::Json
+			&& ["models/", "animations/", "particles/"]
+				.iter()
+				.any(|folder| relative_path.starts_with(folder))
+		{
+			Self::RoundedJson
 		} else {
 			self
+		}
+	}
+
+	pub(crate) fn obfuscated(self, relative_path: &str, obfuscate: bool) -> Self {
+		if !obfuscate || relative_path == MANIFEST_FILE_NAME {
+			return self;
+		}
+
+		match self {
+			Self::Json => Self::ObfuscatedJson,
+			Self::RoundedJson => Self::ObfuscatedRoundedJson,
+			_ => self
 		}
 	}
 
@@ -124,10 +145,12 @@ impl BedrockFileKind {
 			]),
 			// The comment-friendly asset type always accepts comments, and the file keeps
 			// its `.json` extension
-			Self::Json | Self::ObfuscatedJson => PackFileAssetTypeMatches::of_asset_types(&[
-				PackFileAssetType::GenericJsonWithComments,
-				PackFileAssetType::Custom
-			]),
+			Self::Json | Self::ObfuscatedJson | Self::RoundedJson | Self::ObfuscatedRoundedJson => {
+				PackFileAssetTypeMatches::of_asset_types(&[
+					PackFileAssetType::GenericJsonWithComments,
+					PackFileAssetType::Custom
+				])
+			}
 			Self::OggAudio => PackFileAssetTypeMatches::of_asset_types(&[
 				PackFileAssetType::GenericOggVorbisAudio,
 				PackFileAssetType::Custom
@@ -156,12 +179,13 @@ impl BedrockFileKind {
 				skip_alpha_optimizations: true,
 				..PngFileOptions::default()
 			})),
-			Self::Json | Self::ObfuscatedJson => {
+			Self::Json | Self::ObfuscatedJson | Self::RoundedJson | Self::ObfuscatedRoundedJson => {
 				Some(FileOptions::JsonFileOptions(JsonFileOptions {
 					// Keep the original order of the keys, which a tool or the game may rely on
 					sort_object_keys: false,
 					ignore_trailing_data: true,
-					obfuscate: self == Self::ObfuscatedJson,
+					obfuscate: matches!(self, Self::ObfuscatedJson | Self::ObfuscatedRoundedJson),
+					round_numbers: matches!(self, Self::RoundedJson | Self::ObfuscatedRoundedJson),
 					..JsonFileOptions::default()
 				}))
 			}

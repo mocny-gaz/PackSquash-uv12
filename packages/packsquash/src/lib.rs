@@ -1158,6 +1158,10 @@ impl PackSquasher {
 								text.converts_tga(pack_file_data.relative_path.as_str())
 							})
 						)
+						.rounded(
+							pack_file_data.relative_path.as_str(),
+							options_holder.options.global_options.round_numbers
+						)
 						.obfuscated(
 							pack_file_data.relative_path.as_str(),
 							options_holder.options.global_options.bedrock_obfuscation

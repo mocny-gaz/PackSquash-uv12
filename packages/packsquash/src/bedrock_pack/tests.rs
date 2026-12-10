@@ -878,3 +878,114 @@ fn renamed_textures_and_sounds_keep_working_through_the_json_that_names_them() {
 			.starts_with(b"OggS")
 	);
 }
+
+#[test]
+fn numbers_are_rounded_only_when_asked_and_only_in_models_animations_and_particles() {
+	const NUMBERS: &[u8] =
+		br#"{"a": [0.123456, 1.0, 2.00001, 5, -0.00001, 12345.678912, 1e-7, 3e12]}"#;
+	let rounded = br#"{"a":[0.1235,1,2,5,0,12345.6789,0,3000000000000.0]}"#.as_slice();
+
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+
+	let files = [
+		"models/entity/a.geo.json",
+		"models/blocks/b.json",
+		"animations/c.json",
+		"particles/d.json",
+		"entity/e.json",
+		"textures/f.json"
+	];
+	for file in files {
+		write_file(pack_dir.path(), file, NUMBERS);
+	}
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	for file in files {
+		assert_eq!(
+			output.read(file).as_deref(),
+			Some(
+				br#"{"a":[0.123456,1.0,2.00001,5,-0.00001,12345.678912,1e-7,3000000000000.0]}"#
+					.as_slice()
+			),
+			"{file}"
+		);
+	}
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.round_numbers = true;
+	})
+	.output
+	.unwrap();
+	for file in &files[..4] {
+		assert_eq!(output.read(file).as_deref(), Some(rounded), "{file}");
+	}
+	for file in &files[4..] {
+		assert_ne!(output.read(file).as_deref(), Some(rounded), "{file}");
+	}
+}
+
+#[test]
+fn rounded_files_can_be_obfuscated_too() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(
+		pack_dir.path(),
+		"animations/c.json",
+		br#"{"a": [0.123456, 1.0]}"#
+	);
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.round_numbers = true;
+		options.global_options.bedrock_obfuscation = true;
+	})
+	.output
+	.unwrap();
+
+	let animation = output
+		.names()
+		.into_iter()
+		.find(|name| name.starts_with("animations/") && name != "animations/c.json")
+		.expect("The animation should be renamed");
+	assert_eq!(
+		first_json_value(&output.read(&animation).unwrap()),
+		serde_json::json!({"a": [0.1235, 1]})
+	);
+}
+
+#[test]
+fn java_models_get_rounded_numbers_only_when_asked() {
+	const MODEL: &[u8] =
+		br##"{"elements": [{"from": [0.123456, 1.0, 2], "to": [16, 15.99999, 16], "faces": {"north": {"uv": [0, 0, 8.00001, 8], "texture": "#t"}}}]}"##;
+	const SOUNDS: &[u8] = br#"{"a": {"sounds": [{"name": "b", "volume": 0.123456}]}}"#;
+
+	let pack_dir = temp_dir();
+	write_file(
+		pack_dir.path(),
+		"pack.mcmeta",
+		br#"{"pack": {"pack_format": 34, "description": "a"}}"#
+	);
+	write_file(pack_dir.path(), "assets/minecraft/models/block/a.json", MODEL);
+	write_file(pack_dir.path(), "assets/minecraft/sounds.json", SOUNDS);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let model = first_json_value(&output.read("assets/minecraft/models/block/a.json").unwrap());
+	assert_eq!(model["elements"][0]["from"][0], 0.123456);
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.round_numbers = true;
+	})
+	.output
+	.unwrap();
+	let model = first_json_value(&output.read("assets/minecraft/models/block/a.json").unwrap());
+	let element = &model["elements"][0];
+
+	assert_eq!(element["from"], serde_json::json!([0.1235, 1, 2]));
+	assert_eq!(element["to"], serde_json::json!([16, 16, 16]));
+	assert_eq!(element["faces"]["north"]["uv"], serde_json::json!([0, 0, 8, 8]));
+	assert_eq!(
+		first_json_value(&output.read("assets/minecraft/sounds.json").unwrap())["a"]["sounds"][0]
+			["volume"],
+		0.123456
+	);
+}

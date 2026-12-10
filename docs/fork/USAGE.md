@@ -94,6 +94,7 @@ The options that this fork adds:
 | `bedrock_minify_lang` | `true` | Bedrock Edition: removes the empty lines and the `##` comment lines of `.lang` files. |
 | `bedrock_minify_manifest` | `false` | Bedrock Edition: minifies `manifest.json`. |
 | `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier and for the textures and sounds that JSON files name (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
+| `round_numbers` | `false` | Rounds the decimal numbers of model JSON files to 4 decimals: Java models, and Bedrock `models`, `animations` and `particles`. **Lossy.** |
 | `bedrock_tga_to_png` | `true` | Bedrock Edition: converts `.tga` textures to PNG when that makes them smaller. Lossless. A `.tga` that has a `.png` with the same name, or that a JSON file names, stays. |
 | `bedrock_wav_to_ogg` | `false` | Bedrock Edition: converts `.wav` files to Ogg Vorbis. **Lossy.** A `.wav` that has an `.ogg` with the same name, or that the sound definitions name with the extension, stays. |
 | `inline_functions` | `false` | Replaces the calls to data pack functions that have one command with that command, and leaves those functions out. A function that is in a tag, an advancement, a `schedule`, a text component, a macro, or a call under `execute store` stays. Other packs and players that call a function that was left out will fail. |

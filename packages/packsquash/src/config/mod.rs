@@ -349,6 +349,14 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `true`
 	pub bedrock_tga_to_png: bool,
+	/// If `true`, PackSquash rounds the decimal numbers of model JSON files to 4 decimals, and writes
+	/// the ones that become whole as integers. In Java Edition packs, this affects block and item
+	/// models and OptiFine models. In Bedrock Edition packs, it affects the JSON files in the `models`,
+	/// `animations` and `particles` folders. This is **lossy**: the largest change of a number is
+	/// 0.00005. Files made by tools like Blockbench have many decimals, so they get the most out of it.
+	///
+	/// **Default value**: `false`
+	pub round_numbers: bool,
 	/// If `true`, PackSquash obfuscates Bedrock Edition packs, so the files are hard to read and edit, and the game
 	/// still reads them. It gives the JSON files of `animation_controllers`, `animations`, `attachables`, `entity`,
 	/// `models/entity` and `render_controllers` random names, which the game does not use because it finds those
@@ -474,6 +482,7 @@ impl Default for GlobalOptions {
 			bedrock_minify_manifest: false,
 			bedrock_wav_to_ogg: false,
 			bedrock_tga_to_png: true,
+			round_numbers: false,
 			bedrock_obfuscation: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,
@@ -874,6 +883,10 @@ impl FileOptions {
 				.contains(MinecraftQuirk::PngObfuscationIncompatibility);
 		}
 
+		if let FileOptions::JsonFileOptions(file_options) = &mut self {
+			file_options.round_model_numbers = global_options.round_numbers;
+		}
+
 		if let FileOptions::AudioFileOptions(file_options) = &mut self {
 			file_options.minecraft_version_supports_ogg_obfuscation = !global_options
 				.work_around_minecraft_quirks
@@ -1161,6 +1174,13 @@ pub struct JsonFileOptions {
 	/// anything. Not an option of the options file.
 	#[serde(skip)]
 	pub ignore_trailing_data: bool,
+	/// Whether to round the decimal numbers to 4 decimals. Not an option of the options file.
+	#[serde(skip)]
+	pub round_numbers: bool,
+	/// Whether to round the decimal numbers to 4 decimals if the file is a Java Edition model. Not
+	/// an option of the options file.
+	#[serde(skip)]
+	pub round_model_numbers: bool,
 	/// Whether to write every character of every string as a `\uXXXX` escape, and to pad the file with
 	/// comments and blank lines. Not an option of the options file.
 	#[serde(skip)]
@@ -1175,6 +1195,8 @@ impl Default for JsonFileOptions {
 			always_allow_comments: true,
 			sort_object_keys: true,
 			ignore_trailing_data: false,
+			round_numbers: false,
+			round_model_numbers: false,
 			obfuscate: false
 		}
 	}
