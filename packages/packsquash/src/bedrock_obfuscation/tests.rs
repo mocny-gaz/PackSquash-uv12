@@ -231,3 +231,126 @@ async fn references_in_json_files_that_do_not_parse_are_found_in_their_text() {
 	assert!(obfuscation.renamed("textures/t/broken.png").is_none());
 	assert!(obfuscation.renamed("textures/t/fine.png").is_some());
 }
+
+fn identifier_pack(pack_dir: &Path, extra: &[(&str, &str)]) {
+	for (path, data) in [
+		(
+			"models/entity/a.geo.json",
+			r#"{"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": "geometry.mob"}, "bones": []}]}"#
+		),
+		(
+			"models/entity/b.geo.json",
+			r#"{"format_version": "1.8.0", "geometry.child:geometry.mob": {"bones": []}, "geometry.humanoid": {"bones": []}}"#
+		),
+		(
+			"animations/a.json",
+			r#"{"animations": {"animation.mob.walk": {}, "animation.humanoid.base_pose": {}}}"#
+		),
+		(
+			"animation_controllers/a.json",
+			r#"{"animation_controllers": {"controller.animation.mob.move": {"states": {"default": {"animations": ["walk"]}}}}}"#
+		),
+		(
+			"render_controllers/a.json",
+			r#"{"render_controllers": {"controller.render.mob": {"geometry": "Geometry.default"}}}"#
+		),
+		(
+			"entity/a.json",
+			r#"{"minecraft:client_entity": {"description": {"identifier": "x:mob", "geometry": {"default": "geometry.mob", "other": "geometry.child:geometry.mob"}, "animations": {"walk": "animation.mob.walk", "move": "controller.animation.mob.move", "base": "animation.humanoid.base_pose"}, "scripts": {"animate": ["move", {"walk": "q.is_moving"}]}, "render_controllers": [{"controller.render.mob": "q.x"}]}}}"#
+		)
+	]
+	.into_iter()
+	.chain(extra.iter().copied())
+	{
+		write_file(pack_dir, path, data.as_bytes());
+	}
+}
+
+async fn identifier_scan(pack_dir: &Path) -> BedrockObfuscation {
+	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn identifiers_defined_in_the_pack_are_renamed_everywhere_they_are_used() {
+	let pack_dir = temp_dir();
+	identifier_pack(pack_dir.path(), &[]);
+
+	let obfuscation = identifier_scan(pack_dir.path()).await;
+	let json = |path: &str| -> String {
+		String::from_utf8(obfuscation.rewritten(path).unwrap().to_vec()).unwrap()
+	};
+	let entity = json("entity/a.json");
+
+	assert_eq!(obfuscation.renamed_identifiers, 5);
+
+	for old in [
+		"geometry.mob",
+		"animation.mob.walk",
+		"controller.animation.mob.move",
+		"controller.render.mob"
+	] {
+		for path in [
+			"models/entity/a.geo.json",
+			"animations/a.json",
+			"animation_controllers/a.json",
+			"render_controllers/a.json",
+			"entity/a.json"
+		] {
+			if let Some(data) = obfuscation.rewritten(path) {
+				assert!(
+					!String::from_utf8_lossy(&data).contains(&format!("\"{old}\"")),
+					"{path}: {old}"
+				);
+			}
+		}
+	}
+
+	assert!(entity.contains("animation.humanoid.base_pose"));
+	assert!(!entity.contains("geometry.mob"));
+	assert!(entity.contains("\"walk\":\"animation."));
+	assert!(entity.contains("\"q.is_moving\""));
+	assert!(json("render_controllers/a.json").contains("Geometry.default"));
+	assert!(json("animations/a.json").contains("animation.humanoid.base_pose"));
+	assert!(json("models/entity/b.geo.json").contains("geometry.humanoid"));
+	assert!(!json("models/entity/b.geo.json").contains("geometry.child"));
+
+	let geometry = |text: &str| {
+		let value: Value = serde_json::from_str(text).unwrap();
+		value["minecraft:client_entity"]["description"]["geometry"]["default"]
+			.as_str()
+			.unwrap()
+			.to_owned()
+	};
+	let new_geometry = geometry(&entity);
+	assert!(new_geometry.starts_with("geometry.") && new_geometry.len() == 9 + NAME_LENGTH);
+	assert!(json("models/entity/a.geo.json").contains(&new_geometry));
+	assert!(json("models/entity/b.geo.json").contains(&format!(":{new_geometry}\"")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn identifiers_that_scripts_commands_or_longer_strings_mention_are_kept() {
+	let pack_dir = temp_dir();
+	identifier_pack(
+		pack_dir.path(),
+		&[
+			(
+				"functions/a.mcfunction",
+				"playanimation @s animation.mob.walk"
+			),
+			(
+				"entity/b.json",
+				r#"{"a": "q.x('controller.animation.mob.move')", "b": "Geometry.MOB"}"#
+			),
+			("scripts/main.js", "play('controller.render.mob')")
+		]
+	);
+
+	let obfuscation = identifier_scan(pack_dir.path()).await;
+
+	let entity = String::from_utf8(obfuscation.rewritten("entity/a.json").unwrap().to_vec()).unwrap();
+
+	assert_eq!(obfuscation.renamed_identifiers, 1);
+	assert!(entity.contains("\"animation.mob.walk\"") && entity.contains("\"geometry.mob\""));
+	assert!(entity.contains("\"controller.animation.mob.move\""));
+	assert!(!entity.contains("geometry.child"));
+}

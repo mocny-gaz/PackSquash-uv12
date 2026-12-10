@@ -101,7 +101,8 @@ PackSquash only warns if `min_engine_version` is missing, if there is no
   `render_controllers` by the identifier inside, so they get random names. Every JSON
   file gets a comment of blank lines before it, every character of its strings written
   as a `\uXXXX` escape, and thousands of blank lines and a no-break space after it. The
-  game reads the first JSON value and ignores the rest. `manifest.json` stays as it
+  game reads the first JSON value and ignores the rest. The geometry, animation and
+  controller identifiers that the pack defines get random names too. `manifest.json` stays as it
   is, and so does a world template. Textures and sounds that a JSON file of the pack names
   get random names too, and those JSON files are rewritten to match. It can not be
   undone, because the names are gone. Test the result in the game.

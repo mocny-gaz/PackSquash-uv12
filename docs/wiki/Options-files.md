@@ -1152,6 +1152,22 @@ and edit, and the game still reads them:
     folder path that starts with it,
   - a `.texture_set.json` file is in the same folder.
 
+- The identifiers that the pack defines get random names too: `geometry.` identifiers,
+  `animation.` names, `controller.animation.` names and `controller.render.` names.
+  Every JSON string or key that is exactly one of them is rewritten, including the
+  `geometry.child:geometry.parent` form. An identifier keeps its name when it is not
+  certain that every use is found:
+  - it is a vanilla identifier,
+  - a script, function or language file, or a JSON file that PackSquash can not read,
+    has it in the text,
+  - a JSON string has it inside a longer text, such as a Molang expression, or with
+    other letter case,
+  - the pack defines two identifiers that only differ in letter case.
+
+  A behavior pack or a script that uses an identifier of this resource pack by its
+  name, like `/playanimation` or a block geometry, is not changed. Do not use this
+  option on a resource pack whose identifiers another pack uses.
+
 `manifest.json` and `contents.json` stay as they are, and so does a world template.
 **The obfuscation can not be undone**, because the names are gone. Test the result in
 the game.

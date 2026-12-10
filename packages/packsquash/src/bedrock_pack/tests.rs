@@ -759,9 +759,19 @@ fn obfuscated_packs_have_random_file_names_and_escaped_padded_json() {
 	assert!(text.ends_with('\u{a0}'));
 	assert!(text.contains("\\u0061\\u006e\\u0069\\u006d\\u0061"));
 	assert!(!text.contains("animation.walk"));
+	let value = first_json_value(&data);
+	let (identifier, _) = value["animations"]
+		.as_object()
+		.unwrap()
+		.iter()
+		.next()
+		.unwrap();
+
+	assert_eq!(value["format_version"], "1.8.0");
+	assert!(identifier.starts_with("animation.") && identifier.len() == 10 + 8);
 	assert_eq!(
-		first_json_value(&data),
-		serde_json::json!({"format_version": "1.8.0", "animations": {"animation.walk": {"loop": true}}})
+		value["animations"][identifier.as_str()],
+		serde_json::json!({"loop": true})
 	);
 
 	let loot = obfuscated.read("loot_tables/chest.json").unwrap();
@@ -965,7 +975,11 @@ fn java_models_get_rounded_numbers_only_when_asked() {
 		"pack.mcmeta",
 		br#"{"pack": {"pack_format": 34, "description": "a"}}"#
 	);
-	write_file(pack_dir.path(), "assets/minecraft/models/block/a.json", MODEL);
+	write_file(
+		pack_dir.path(),
+		"assets/minecraft/models/block/a.json",
+		MODEL
+	);
 	write_file(pack_dir.path(), "assets/minecraft/sounds.json", SOUNDS);
 
 	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
@@ -982,10 +996,12 @@ fn java_models_get_rounded_numbers_only_when_asked() {
 
 	assert_eq!(element["from"], serde_json::json!([0.1235, 1, 2]));
 	assert_eq!(element["to"], serde_json::json!([16, 16, 16]));
-	assert_eq!(element["faces"]["north"]["uv"], serde_json::json!([0, 0, 8, 8]));
 	assert_eq!(
-		first_json_value(&output.read("assets/minecraft/sounds.json").unwrap())["a"]["sounds"][0]
-			["volume"],
+		element["faces"]["north"]["uv"],
+		serde_json::json!([0, 0, 8, 8])
+	);
+	assert_eq!(
+		first_json_value(&output.read("assets/minecraft/sounds.json").unwrap())["a"]["sounds"][0]["volume"],
 		0.123456
 	);
 }

@@ -93,7 +93,7 @@ The options that this fork adds:
 | `bedrock_minify_functions` | `true` | Bedrock Edition: removes the comments, the empty lines and the indentation of `.mcfunction` files. |
 | `bedrock_minify_lang` | `true` | Bedrock Edition: removes the empty lines and the `##` comment lines of `.lang` files. |
 | `bedrock_minify_manifest` | `false` | Bedrock Edition: minifies `manifest.json`. |
-| `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier and for the textures and sounds that JSON files name (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
+| `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier, for the textures and sounds that JSON files name and for the geometry, animation and controller identifiers that the pack defines (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
 | `round_numbers` | `false` | Rounds the decimal numbers of model JSON files to 4 decimals: Java models, and Bedrock `models`, `animations` and `particles`. **Lossy.** |
 | `bedrock_tga_to_png` | `true` | Bedrock Edition: converts `.tga` textures to PNG when that makes them smaller. Lossless. A `.tga` that has a `.png` with the same name, or that a JSON file names, stays. |
 | `bedrock_wav_to_ogg` | `false` | Bedrock Edition: converts `.wav` files to Ogg Vorbis. **Lossy.** A `.wav` that has an `.ogg` with the same name, or that the sound definitions name with the extension, stays. |

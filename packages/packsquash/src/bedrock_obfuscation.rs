@@ -15,6 +15,8 @@ use rand_xoshiro::rand_core::{Rng, SeedableRng};
 use crate::debug_log::detail;
 use crate::vfs::{IteratorTraversalOptions, VirtualFileSystem, read_file};
 
+mod identifiers;
+
 #[cfg(test)]
 mod tests;
 
@@ -55,7 +57,8 @@ static VANILLA_PATHS: LazyLock<HashSet<String>> = LazyLock::new(|| {
 pub(crate) struct BedrockObfuscation {
 	renames: HashMap<String, String>,
 	rewritten: HashMap<String, Arc<[u8]>>,
-	renamed_assets: usize
+	renamed_assets: usize,
+	renamed_identifiers: usize
 }
 
 struct Group {
@@ -197,6 +200,7 @@ impl BedrockObfuscation {
 		let mut referenced = HashSet::new();
 		let mut ambiguous = HashSet::new();
 		let mut parsed = HashMap::new();
+		let mut mentions = HashSet::new();
 
 		let mut check_text = |text: &str, whole_string: bool, is_key: bool| {
 			let lowercase = text.to_ascii_lowercase();
@@ -245,19 +249,27 @@ impl BedrockObfuscation {
 				visit_strings(&value, &mut |text, is_key| check_text(text, true, is_key));
 				parsed.insert(relative_path.clone(), value);
 			} else {
-				for token in tokens(&String::from_utf8_lossy(&data).to_ascii_lowercase()) {
+				let text = String::from_utf8_lossy(&data);
+
+				for token in tokens(&text.to_ascii_lowercase()) {
 					check_text(token, false, false);
 				}
+
+				identifiers::collect_mentions(&text, &mut mentions);
 			}
 		}
 
 		for file_path in &text_files {
 			if let Some(data) = read_file(vfs, file_path).await {
-				check_text(&String::from_utf8_lossy(&data), false, false);
+				let text = String::from_utf8_lossy(&data);
+
+				check_text(&text, false, false);
+				identifiers::collect_mentions(&text, &mut mentions);
 			}
 		}
 
 		let mut generator = Xoshiro128Plus::seed_from_u64(RandomState::new().hash_one(0_u8));
+		let identifier_renames = identifiers::plan(parsed.values(), &mentions, &mut generator);
 		let mut random_name = |directory: &str, used_names: &HashSet<String>, extensions: &[&str]| loop {
 			let name: String = (0..NAME_LENGTH)
 				.map(|_| NAME_ALPHABET[generator.next_u32() as usize % NAME_ALPHABET.len()] as char)
@@ -308,12 +320,22 @@ impl BedrockObfuscation {
 		let mut rewritten = HashMap::new();
 
 		for (relative_path, mut value) in parsed {
-			if rewrite_strings(&mut value, &reference_renames)
+			let changed = rewrite_strings(&mut value, &reference_renames);
+
+			if (identifiers::rewrite(&mut value, &identifier_renames) || changed)
 				&& let Ok(data) = serde_json::to_vec(&value)
 			{
-				detail!("{relative_path}: references to renamed files are updated");
+				detail!("{relative_path}: references to renamed files and identifiers are updated");
 				rewritten.insert(relative_path, data.into());
 			}
+		}
+
+		let mut identifier_renames: Vec<_> = identifier_renames.iter().collect();
+
+		identifier_renames.sort();
+
+		for (old, new) in &identifier_renames {
+			detail!("{old}: identifier renamed to {new}");
 		}
 
 		for path in json_to_rename {
@@ -329,7 +351,8 @@ impl BedrockObfuscation {
 		Self {
 			renames,
 			rewritten,
-			renamed_assets
+			renamed_assets,
+			renamed_identifiers: identifier_renames.len()
 		}
 	}
 
@@ -342,11 +365,12 @@ impl BedrockObfuscation {
 	}
 
 	pub(crate) fn notice(&self) -> Option<String> {
-		(!self.renames.is_empty()).then(|| {
+		(!self.renames.is_empty() || self.renamed_identifiers > 0).then(|| {
 			format!(
-				"{} files are renamed to random names, {} of them textures and sounds, and {} JSON files are updated to match. The names are in the debug log",
+				"{} files are renamed to random names, {} of them textures and sounds, {} identifiers are renamed, and {} JSON files are updated to match. The names are in the debug log",
 				self.renames.len(),
 				self.renamed_assets,
+				self.renamed_identifiers,
 				self.rewritten.len()
 			)
 		})
