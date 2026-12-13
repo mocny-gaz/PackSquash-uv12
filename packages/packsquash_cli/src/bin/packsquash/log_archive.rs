@@ -37,8 +37,14 @@ pub fn pack_single_log() {
 		|name| name.to_string_lossy().into_owned()
 	);
 
-	match pack(&archive, &[(name, path)]) {
-		Ok(()) => info!("The debug log is also packed in {}", archive.display()),
+	match pack(&archive, &[(name, path.clone())]) {
+		Ok(()) => {
+			if fs::remove_file(&path).is_ok() {
+				info!("The debug log is packed in {}", archive.display());
+			} else {
+				info!("The debug log is also packed in {}", archive.display());
+			}
+		}
 		Err(error) => warn!(
 			"The debug log could not be packed in {}: {error}",
 			archive.display()
@@ -106,6 +112,7 @@ pub fn pack_schedule(
 		.map(|number| directory.join(format!("packsquash-schedule-{number}.tar.gz")))
 		.find(|path| !path.exists())?;
 
+	let packed_logs: Vec<PathBuf> = logs.iter().map(|(_, path)| (*path).clone()).collect();
 	let result = tempfile::tempdir()
 		.map_err(|error| error.to_string())
 		.and_then(|temp| {
@@ -136,6 +143,10 @@ pub fn pack_schedule(
 
 	match result {
 		Ok(()) => {
+			for path in &packed_logs {
+				let _ = fs::remove_file(path);
+			}
+
 			info!(
 				"The logs of the schedule are packed in {}",
 				archive.display()
@@ -197,6 +208,11 @@ mod tests {
 
 		let history = [record(1, Some(log))];
 		let first = pack_schedule(&history, "[schedule]\n", 1, 4).unwrap();
+
+		assert!(!history[0].log.as_ref().unwrap().exists());
+
+		fs::write(history[0].log.as_ref().unwrap(), "log").unwrap();
+
 		let second = pack_schedule(&history, "[schedule]\n", 1, 4).unwrap();
 
 		assert_eq!(first, directory.path().join("packsquash-schedule-1.tar.gz"));

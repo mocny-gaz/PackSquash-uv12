@@ -53,6 +53,9 @@ const LOG_TARGET_STREAM: fn() -> Stderr = io::stderr;
 static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
+	#[cfg(windows)]
+	terminal_style::enable_ansi_escape_codes();
+
 	let code = run(TerminalTitleController::new());
 
 	log_archive::pack_single_log();

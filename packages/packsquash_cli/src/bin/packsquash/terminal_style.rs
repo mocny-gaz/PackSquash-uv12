@@ -30,6 +30,28 @@ pub fn environment_allows_color(is_tty: bool) -> bool {
 	}
 }
 
+#[cfg(windows)]
+pub fn enable_ansi_escape_codes() {
+	use windows_sys::Win32::System::Console::{
+		ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, GetStdHandle, STD_ERROR_HANDLE,
+		STD_OUTPUT_HANDLE, SetConsoleMode
+	};
+
+	for stream in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+		let mut mode = 0;
+
+		#[allow(unsafe_code)]
+		// SAFETY: the mode is a local value, and a handle that is not a console only makes the calls fail
+		unsafe {
+			let handle = GetStdHandle(stream);
+
+			if GetConsoleMode(handle, &raw mut mode) != 0 {
+				SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+			}
+		}
+	}
+}
+
 fn terminal_can_display_emoji() -> bool {
 	if cfg!(windows) {
 		// On Windows, the new Windows Terminal and Unix-like terminals support emojis.
