@@ -13,10 +13,15 @@ async fn scan(pack_dir: &Path, files: &[(&str, &str)]) -> BedrockText {
 		&OsFilesystem,
 		pack_dir,
 		IteratorTraversalOptions::default(),
-		true,
-		true,
-		true,
-		true
+		BedrockTextOptions {
+			minify_functions: true,
+			minify_lang_files: true,
+			minify_scripts: true,
+			convert_wav: true,
+			convert_tga: true,
+			remove_vanilla_copies: false,
+			convert_fsb: false
+		}
 	)
 	.await
 }
@@ -117,4 +122,22 @@ async fn wav_files_with_an_ogg_twin_or_a_named_extension_are_kept() {
 
 	assert!(bedrock_text.keeps_wav("sounds/c.wav"));
 	assert!(bedrock_text.notices()[0].starts_with("The WAV files stay as they are"));
+}
+
+#[test]
+fn minified_scripts_still_parse_and_keep_their_syntax() {
+	const SCRIPT: &str = "import * as mc from \"@minecraft/server\";\nimport { system } from '@minecraft/server';\nconst a = 10, b = 2\nconst c = a / b / 2 // division\nlet re = /ab+c/gi.test(\"abbc\")\nclass Foo extends Map { #x = 1; static y = 2; get x() { return this.#x } async *gen() { yield* [1, 2] } }\nexport const f = async (x) => { await null; return x?.y ?? `t${a}\\n${`n${b}`}`; }\nlabel: for (const k of [1, 2, 3]) { if (k === 2) continue label; }\nvar o = { 'a-b': 1, [c]: 2, ...{ d: 3 } }\nb\n++a\nsystem.runInterval(() => mc.world.sendMessage(`${c}`), 20)\n";
+
+	let minified = minify_script(SCRIPT);
+
+	assert!(minified.len() < SCRIPT.len());
+	assert!(!minified.contains('\n'));
+
+	let allocator = oxc_allocator::Allocator::default();
+	let reparsed =
+		oxc_parser::Parser::new(&allocator, &minified, oxc_span::SourceType::mjs()).parse();
+
+	assert!(!reparsed.diagnostics.has_errors(), "{minified}");
+	assert!(minified.contains("/ab+c/gi") && minified.contains("#x") && minified.contains("static"));
+	assert_eq!(minify_script(&minified), minified);
 }

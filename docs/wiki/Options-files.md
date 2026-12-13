@@ -42,11 +42,15 @@
   - [`inline_functions`](#inline_functions)
   - [`bedrock_minify_functions`](#bedrock_minify_functions)
   - [`bedrock_minify_lang`](#bedrock_minify_lang)
+  - [`bedrock_minify_scripts`](#bedrock_minify_scripts)
   - [`bedrock_minify_manifest`](#bedrock_minify_manifest)
   - [`bedrock_wav_to_ogg`](#bedrock_wav_to_ogg)
+  - [`bedrock_fsb_to_ogg`](#bedrock_fsb_to_ogg)
   - [`bedrock_tga_to_png`](#bedrock_tga_to_png)
   - [`round_numbers`](#round_numbers)
   - [`bedrock_obfuscation`](#bedrock_obfuscation)
+  - [`bedrock_remove_unused`](#bedrock_remove_unused)
+  - [`bedrock_remove_vanilla_copies`](#bedrock_remove_vanilla_copies)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
   - [`bulk_input_directory`](#bulk_input_directory)
@@ -1074,6 +1078,18 @@ the `.mcfunction` files of Bedrock Edition packs. It does not read the commands.
 If `true`, PackSquash removes the empty lines and the lines that start with `##` of
 the `.lang` files of Bedrock Edition packs. A comment after a text stays.
 
+### `bedrock_minify_scripts`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `true`
+
+If `true`, PackSquash removes the comments and the white space of the `.js` and `.mjs` files
+in the `scripts` folder of Bedrock Edition packs. The names of variables, functions and
+properties stay, so a script that builds names as text, or that uses `eval`, keeps working.
+A script with a syntax error stays as it is. The scripts are read as modules, like the game
+does. A source map file of a script does not match the result.
+
 ### `bedrock_minify_manifest`
 
 **Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
@@ -1095,6 +1111,24 @@ smaller. The game finds sounds by their path without the extension, so the
 definitions keep working. A `.wav` file stays as it is if the pack has an `.ogg`
 file with the same name, or if `sound_definitions.json` or `music_definitions.json`
 names a `.wav` file with its extension. Test the result in the game.
+
+### `bedrock_fsb_to_ogg`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash converts the FMOD sound banks (`.fsb` files) in the `sounds` folder
+of Bedrock Edition packs to Ogg Vorbis. Bedrock Edition plays an `.ogg` file for the same
+sound path, and the sound definitions name the path without the extension. PackSquash reads
+FSB5 banks with one sound of 1 or 2 channels that use FADPCM (the codec of the vanilla
+banks) or 16 bit PCM. Other banks stay as they are. The vanilla cat sounds (46 banks, 817 KB) become 185 KB, about
+4 times smaller.
+
+**This is lossy.** The sound is compressed twice, first by FADPCM and then by Vorbis, and
+the loop points of the bank are dropped. A bank stays as it is when an `.ogg` file with the
+same name exists, or when the sound definitions name a `.fsb` file with its extension.
+Test the result in the game.
 
 ### `bedrock_tga_to_png`
 
@@ -1171,6 +1205,43 @@ and edit, and the game still reads them:
 `manifest.json` and `contents.json` stay as they are, and so does a world template.
 **The obfuscation can not be undone**, because the names are gone. Test the result in
 the game.
+
+### `bedrock_remove_unused`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash leaves out the textures (`png`, `tga`, `jpg`) and sounds (`ogg`, `wav`,
+`fsb`, `mp3`) in the `textures` and `sounds` folders of Bedrock Edition resource packs that no
+file of the pack names. This only works for packs that have a `resources` module, and it needs
+the same checks as [`bedrock_obfuscation`](#bedrock_obfuscation), so a file stays when:
+
+- it has the name of a vanilla file, because it replaces that file,
+- it is in a folder with a `.texture_set.json` file,
+- a script, function, language or material file, or a JSON file that PackSquash can not
+  read, has its path, or a folder that holds it, in the text,
+- a JSON key or a JSON string that is not the exact path names it.
+
+**This is lossy.** A file that a behavior pack, another pack or a script names at run time, by
+building the path, is gone. Test the result in the game.
+
+### `bedrock_remove_vanilla_copies`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash leaves out the textures (`png`, `tga`, `jpg`) in the `textures`
+folder of Bedrock Edition packs that are byte for byte the same as the vanilla texture
+with the same path. The game already has that texture, so the pack looks the same. PackSquash
+knows the hashes of the textures of Minecraft Bedrock Edition 1.26.70.3, from the
+[Mojang bedrock-samples](https://github.com/Mojang/bedrock-samples). A texture stays when
+its folder has a `.texture_set.json` file.
+
+If a newer game version changes a vanilla texture, a pack that copied the old one would
+show the new one after PackSquash leaves the copy out. Copies of textures that did not
+change are always safe.
 
 ### `archive_depth`
 

@@ -1,23 +1,57 @@
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use crate::bedrock_tga;
+use flate2::read::GzDecoder;
+use oxc_allocator::Allocator;
+use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
+use oxc_parser::Parser;
+use oxc_span::SourceType;
+use sha2::{Digest, Sha256};
+
 use crate::debug_log::detail;
 use crate::vfs::{IteratorTraversalOptions, VirtualFileSystem, read_file};
+use crate::{bedrock_fsb, bedrock_tga};
 
 #[cfg(test)]
 mod tests;
 
 const CONSOLE_PATH_LIMIT: usize = 80;
+const VANILLA_VERSION: &str = "1.26.70.3";
+
+static VANILLA_TEXTURE_HASHES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+	let mut text = String::new();
+
+	GzDecoder::new(&include_bytes!("bedrock_text/vanilla_texture_hashes.gz")[..])
+		.read_to_string(&mut text)
+		.expect("The vanilla texture hash list is valid");
+
+	text.lines()
+		.filter_map(|line| line.split_once('\t'))
+		.map(|(path, hash)| (path.to_owned(), hash.to_owned()))
+		.collect()
+});
+
+#[derive(Clone, Copy)]
+pub(crate) struct BedrockTextOptions {
+	pub(crate) minify_functions: bool,
+	pub(crate) minify_lang_files: bool,
+	pub(crate) minify_scripts: bool,
+	pub(crate) convert_wav: bool,
+	pub(crate) convert_tga: bool,
+	pub(crate) remove_vanilla_copies: bool,
+	pub(crate) convert_fsb: bool
+}
 
 pub(crate) struct BedrockText {
 	rewritten: HashMap<String, Arc<[u8]>>,
 	notices: Vec<String>,
 	ogg_stems: HashSet<String>,
 	explicit_wav: bool,
-	converted_tga: HashSet<String>
+	converted_tga: HashSet<String>,
+	vanilla_copies: HashSet<String>,
+	converted_fsb: HashSet<String>
 }
 
 fn minify_function(text: &str) -> String {
@@ -27,6 +61,24 @@ fn minify_function(text: &str) -> String {
 		.filter(|line| !line.is_empty() && !line.starts_with('#'))
 		.collect::<Vec<_>>()
 		.join("\n")
+}
+
+fn minify_script(text: &str) -> String {
+	let allocator = Allocator::default();
+	let parsed = Parser::new(&allocator, text, SourceType::mjs()).parse();
+
+	if parsed.diagnostics.has_errors() {
+		return text.to_owned();
+	}
+
+	Codegen::new()
+		.with_options(CodegenOptions {
+			minify: true,
+			comments: CommentOptions::disabled(),
+			..CodegenOptions::default()
+		})
+		.build(&parsed.program)
+		.code
 }
 
 fn minify_lang(text: &str) -> String {
@@ -44,11 +96,17 @@ impl BedrockText {
 		vfs: &V,
 		pack_directory: &Path,
 		iterator_traversal_options: IteratorTraversalOptions,
-		minify_functions: bool,
-		minify_lang_files: bool,
-		convert_wav: bool,
-		convert_tga: bool
+		options: BedrockTextOptions
 	) -> Self {
+		let BedrockTextOptions {
+			minify_functions,
+			minify_lang_files,
+			minify_scripts,
+			convert_wav,
+			convert_tga,
+			remove_vanilla_copies,
+			convert_fsb
+		} = options;
 		let mut rewritten = HashMap::new();
 		let mut too_long = Vec::new();
 		let mut ogg_stems = HashSet::new();
@@ -57,6 +115,10 @@ impl BedrockText {
 		let mut png_stems = HashSet::new();
 		let mut tga_files = Vec::new();
 		let mut json_files = Vec::new();
+		let mut vanilla_candidates = Vec::new();
+		let mut fsb_files = Vec::new();
+		let mut explicit_fsb = false;
+		let mut texture_set_folders = HashSet::new();
 
 		for pack_file in vfs
 			.file_iterator(pack_directory, iterator_traversal_options)
@@ -67,6 +129,22 @@ impl BedrockText {
 
 			if relative_path.chars().count() > CONSOLE_PATH_LIMIT {
 				too_long.push(relative_path.to_owned());
+			}
+
+			if remove_vanilla_copies {
+				if let Some(hash) = VANILLA_TEXTURE_HASHES.get(&lowercase_path) {
+					vanilla_candidates.push((
+						relative_path.to_owned(),
+						pack_file.file_path.clone(),
+						hash
+					));
+				} else if lowercase_path.ends_with(".texture_set.json") {
+					texture_set_folders.insert(
+						lowercase_path
+							.rsplit_once('/')
+							.map_or_else(String::new, |(folder, _)| folder.to_owned())
+					);
+				}
 			}
 
 			if convert_tga && let Some(stem) = lowercase_path.strip_suffix(".png") {
@@ -81,14 +159,22 @@ impl BedrockText {
 				ogg_stems.insert(stem.to_owned());
 			} else if lowercase_path.ends_with(".wav") {
 				wav_files += 1;
-			} else if convert_wav
+			} else if convert_fsb
+				&& lowercase_path.starts_with("sounds/")
+				&& lowercase_path.ends_with(".fsb")
+			{
+				fsb_files.push((relative_path.to_owned(), pack_file.file_path.clone()));
+			}
+
+			if (convert_wav || convert_fsb)
 				&& (lowercase_path.ends_with("sound_definitions.json")
 					|| lowercase_path.ends_with("music_definitions.json"))
 				&& let Some(data) = read_file(vfs, &pack_file.file_path).await
 			{
-				explicit_wav |= String::from_utf8_lossy(&data)
-					.to_ascii_lowercase()
-					.contains(".wav");
+				let text = String::from_utf8_lossy(&data).to_ascii_lowercase();
+
+				explicit_wav |= text.contains(".wav");
+				explicit_fsb |= text.contains(".fsb");
 			}
 
 			let minify: fn(&str) -> String =
@@ -96,6 +182,11 @@ impl BedrockText {
 					minify_function
 				} else if minify_lang_files && lowercase_path.ends_with(".lang") {
 					minify_lang
+				} else if minify_scripts
+					&& lowercase_path.starts_with("scripts/")
+					&& (lowercase_path.ends_with(".js") || lowercase_path.ends_with(".mjs"))
+				{
+					minify_script
 				} else {
 					continue;
 				};
@@ -118,8 +209,75 @@ impl BedrockText {
 			}
 		}
 
+		let mut vanilla_copies = HashSet::new();
+
+		for (relative_path, file_path, hash) in &vanilla_candidates {
+			let folder = relative_path
+				.to_ascii_lowercase()
+				.rsplit_once('/')
+				.map_or_else(String::new, |(folder, _)| folder.to_owned());
+
+			if texture_set_folders.contains(&folder) {
+				continue;
+			}
+
+			if let Some(data) = read_file(vfs, file_path).await
+				&& Sha256::digest(&*data)
+					.iter()
+					.take(12)
+					.map(|byte| format!("{byte:02x}"))
+					.collect::<String>()
+					== **hash
+			{
+				detail!("{relative_path}: identical to the vanilla file");
+				vanilla_copies.insert(relative_path.clone());
+			}
+		}
+
 		let mut converted_tga = HashSet::new();
+		let mut converted_fsb = HashSet::new();
 		let mut notices: Vec<String> = Vec::new();
+
+		if !fsb_files.is_empty() {
+			if explicit_fsb {
+				notices.push(
+					"The FSB files stay as they are, because the sound definitions name a .fsb file with its extension"
+						.to_owned()
+				);
+			} else {
+				for (relative_path, file_path) in &fsb_files {
+					let stem = relative_path.to_ascii_lowercase();
+					let stem = stem.strip_suffix(".fsb").unwrap_or(&stem);
+
+					if ogg_stems.contains(stem) {
+						continue;
+					}
+
+					if let Some(data) = read_file(vfs, file_path).await
+						&& let Some(wav) = bedrock_fsb::to_wav(&data)
+					{
+						detail!("{relative_path}: decoded from FSB to be converted to Ogg Vorbis");
+						converted_fsb.insert(relative_path.clone());
+						rewritten.insert(relative_path.clone(), wav.into());
+					}
+				}
+
+				if !converted_fsb.is_empty() {
+					notices.push(format!(
+						"{} of {} FSB files are converted to Ogg Vorbis, which is lossy and drops the loop points. The ones that have an .ogg file with the same name stay as they are",
+						converted_fsb.len(),
+						fsb_files.len()
+					));
+				}
+			}
+		}
+
+		if !vanilla_copies.is_empty() {
+			notices.push(format!(
+				"{} textures are left out, because they are identical to the ones of Minecraft Bedrock Edition {VANILLA_VERSION}, which the game already has",
+				vanilla_copies.len()
+			));
+		}
 
 		if !tga_files.is_empty() {
 			let mut explicit_tga = false;
@@ -206,7 +364,9 @@ impl BedrockText {
 			notices,
 			ogg_stems,
 			explicit_wav,
-			converted_tga
+			converted_tga,
+			vanilla_copies,
+			converted_fsb
 		}
 	}
 
@@ -216,6 +376,14 @@ impl BedrockText {
 				.to_ascii_lowercase()
 				.strip_suffix(".wav")
 				.is_some_and(|stem| self.ogg_stems.contains(stem))
+	}
+
+	pub(crate) fn is_vanilla_copy(&self, relative_path: &str) -> bool {
+		self.vanilla_copies.contains(relative_path)
+	}
+
+	pub(crate) fn converts_fsb(&self, relative_path: &str) -> bool {
+		self.converted_fsb.contains(relative_path)
 	}
 
 	pub(crate) fn converts_tga(&self, relative_path: &str) -> bool {

@@ -58,7 +58,8 @@ pub(crate) struct BedrockObfuscation {
 	renames: HashMap<String, String>,
 	rewritten: HashMap<String, Arc<[u8]>>,
 	renamed_assets: usize,
-	renamed_identifiers: usize
+	renamed_identifiers: usize,
+	unused: HashSet<String>
 }
 
 struct Group {
@@ -121,7 +122,9 @@ impl BedrockObfuscation {
 	pub(crate) async fn scan<V: VirtualFileSystem>(
 		vfs: &V,
 		pack_directory: &Path,
-		iterator_traversal_options: IteratorTraversalOptions
+		iterator_traversal_options: IteratorTraversalOptions,
+		obfuscate: bool,
+		remove_unused: bool
 	) -> Self {
 		let mut used_names = HashSet::new();
 		let mut json_to_rename = Vec::new();
@@ -268,6 +271,28 @@ impl BedrockObfuscation {
 			}
 		}
 
+		let unused: HashSet<String> = groups
+			.iter()
+			.filter(|(stem, _)| {
+				remove_unused && !referenced.contains(*stem) && !ambiguous.contains(*stem)
+			})
+			.flat_map(|(_, group)| group.files.iter().map(|(path, _)| path.clone()))
+			.collect();
+
+		for path in &unused {
+			detail!("{path}: left out, no file of the pack names it");
+		}
+
+		if !obfuscate {
+			return Self {
+				renames: HashMap::new(),
+				rewritten: HashMap::new(),
+				renamed_assets: 0,
+				renamed_identifiers: 0,
+				unused
+			};
+		}
+
 		let mut generator = Xoshiro128Plus::seed_from_u64(RandomState::new().hash_one(0_u8));
 		let identifier_renames = identifiers::plan(parsed.values(), &mentions, &mut generator);
 		let mut random_name = |directory: &str, used_names: &HashSet<String>, extensions: &[&str]| loop {
@@ -352,7 +377,8 @@ impl BedrockObfuscation {
 			renames,
 			rewritten,
 			renamed_assets,
-			renamed_identifiers: identifier_renames.len()
+			renamed_identifiers: identifier_renames.len(),
+			unused
 		}
 	}
 
@@ -364,15 +390,30 @@ impl BedrockObfuscation {
 		self.rewritten.get(relative_path).cloned()
 	}
 
+	pub(crate) fn is_unused(&self, relative_path: &str) -> bool {
+		self.unused.contains(relative_path)
+	}
+
 	pub(crate) fn notice(&self) -> Option<String> {
-		(!self.renames.is_empty() || self.renamed_identifiers > 0).then(|| {
-			format!(
+		let mut notices = Vec::new();
+
+		if !self.renames.is_empty() || self.renamed_identifiers > 0 {
+			notices.push(format!(
 				"{} files are renamed to random names, {} of them textures and sounds, {} identifiers are renamed, and {} JSON files are updated to match. The names are in the debug log",
 				self.renames.len(),
 				self.renamed_assets,
 				self.renamed_identifiers,
 				self.rewritten.len()
-			)
-		})
+			));
+		}
+
+		if !self.unused.is_empty() {
+			notices.push(format!(
+				"{} textures and sounds are left out, because no file of the pack names them. They are in the debug log",
+				self.unused.len()
+			));
+		}
+
+		(!notices.is_empty()).then(|| notices.join(". "))
 	}
 }

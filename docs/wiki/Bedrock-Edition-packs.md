@@ -38,6 +38,7 @@ root of the ZIP file, not in a folder, which is also what PackSquash generates.
 | Any `.json` file, and `blocks.json`, `sounds.json`, `biomes_client.json` | Minified. Comments are removed. The order of the keys is kept. |
 | Any `.ogg` file | Optimized as Ogg Vorbis audio, with the audio options of your options file. |
 | Any `.mcfunction` file | The comments, the empty lines and the indentation are removed, unless [`bedrock_minify_functions`](Options-files.md#bedrock_minify_functions) is `false`. |
+| `.js` and `.mjs` files in `scripts` | The comments and the white space are removed, and the names stay, unless [`bedrock_minify_scripts`](Options-files.md#bedrock_minify_scripts) is `false`. |
 | Any `.lang` file | The empty lines and the lines that start with `##` are removed, unless [`bedrock_minify_lang`](Options-files.md#bedrock_minify_lang) is `false`. |
 | Any `.wav` file | Copied as-is, or converted to Ogg Vorbis (**lossy**) with [`bedrock_wav_to_ogg`](Options-files.md#bedrock_wav_to_ogg). |
 | Any `.tga` file | Converted to PNG when that makes it smaller, unless [`bedrock_tga_to_png`](Options-files.md#bedrock_tga_to_png) is `false`. Not a pixel changes. |

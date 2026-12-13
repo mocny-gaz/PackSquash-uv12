@@ -206,7 +206,7 @@ fn files_are_classified_for_bedrock() {
 		("textures/pack_icon.png", true, BedrockFileKind::Texture)
 	] {
 		assert_eq!(
-			BedrockFileKind::of(path, skip_pack_icon, false, false, false, false),
+			BedrockFileKind::of(path, skip_pack_icon, false, false, false, false, false),
 			expected,
 			"{path}"
 		);
@@ -1004,4 +1004,174 @@ fn java_models_get_rounded_numbers_only_when_asked() {
 		first_json_value(&output.read("assets/minecraft/sounds.json").unwrap())["a"]["sounds"][0]["volume"],
 		0.123456
 	);
+}
+
+#[test]
+fn unused_textures_and_sounds_are_left_out_only_when_asked() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+
+	let stone = fs::read(pack_dir.path().join("textures/blocks/stone.png")).unwrap();
+	let used = [
+		"textures/custom/used.png",
+		"textures/dynamic/built.png",
+		"textures/entity/scripted.png",
+		"textures/blocks/stone.png",
+		"sounds/custom/used.ogg"
+	];
+	let unused = [
+		"textures/custom/unused.png",
+		"textures/custom/unused_too.jpg",
+		"sounds/custom/unused.ogg"
+	];
+
+	for path in used
+		.iter()
+		.chain(&unused)
+		.filter(|path| path.ends_with(".png"))
+	{
+		write_file(pack_dir.path(), path, &stone);
+	}
+	write_file(
+		pack_dir.path(),
+		"textures/custom/unused_too.jpg",
+		b"jpg data"
+	);
+	write_file(pack_dir.path(), "sounds/custom/used.ogg", b"OggS used");
+	write_file(pack_dir.path(), "sounds/custom/unused.ogg", b"OggS unused");
+	write_file(
+		pack_dir.path(),
+		"textures/terrain_texture.json",
+		br#"{"texture_data": {"used": {"textures": "textures/custom/used"}, "folder": {"textures": "textures/dynamic/"}}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"sounds/sound_definitions.json",
+		br#"{"sound_definitions": {"custom.used": {"sounds": ["sounds/custom/used"]}}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"entity/a.json",
+		br#"{"textures": {"default": "textures/entity/scripted.png"}}"#
+	);
+
+	let names = |output: &ZipArchive| -> Vec<String> { output.names() };
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	for path in used.iter().chain(&unused) {
+		assert!(names(&output).iter().any(|name| name == path), "{path}");
+	}
+
+	let result = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_remove_unused = true;
+	});
+	let output = result.output.unwrap();
+	for path in used {
+		assert!(names(&output).iter().any(|name| name == path), "{path}");
+	}
+	for path in unused {
+		assert!(!names(&output).iter().any(|name| name == path), "{path}");
+	}
+	assert!(
+		result
+			.statuses
+			.iter()
+			.any(|(path, skipped, _)| path == "sounds/custom/unused.ogg" && *skipped)
+	);
+}
+
+#[test]
+fn scripts_are_minified_without_renaming_anything_unless_asked_not_to() {
+	const SCRIPT: &[u8] = b"// Greets\nimport { world } from '@minecraft/server';\n\n/* Says hi */\nexport function greet(playerName) {\n    const message = `hi ${playerName}`;\n    world.sendMessage(message);\n    return /re+gex/.test(message) ? 1 : 2;\n}\n";
+
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(pack_dir.path(), "scripts/main.js", SCRIPT);
+	write_file(pack_dir.path(), "scripts/broken.js", b"function (");
+	write_file(pack_dir.path(), "other/main.js", SCRIPT);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	let minified = String::from_utf8(output.read("scripts/main.js").unwrap()).unwrap();
+
+	assert!(minified.len() < SCRIPT.len() - 30);
+	assert!(!minified.contains("//") && !minified.contains("Says hi"));
+	assert!(!minified.contains('\n'));
+	for name in [
+		"world",
+		"sendMessage",
+		"greet",
+		"playerName",
+		"message",
+		"/re+gex/",
+		"@minecraft/server"
+	] {
+		assert!(minified.contains(name), "{name}: {minified}");
+	}
+	assert_eq!(
+		output.read("scripts/broken.js").as_deref(),
+		Some(b"function (".as_slice())
+	);
+	assert_eq!(output.read("other/main.js").as_deref(), Some(SCRIPT));
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_minify_scripts = false;
+	})
+	.output
+	.unwrap();
+	assert_eq!(output.read("scripts/main.js").as_deref(), Some(SCRIPT));
+}
+
+#[test]
+fn textures_identical_to_vanilla_are_left_out_only_when_asked() {
+	const VANILLA_GRAY: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x02\x00\x00\x00\x02\x08\x02\x00\x00\x00\xfd\xd4\x9a\x73\x00\x00\x00\x0a\x49\x44\x41\x54\x08\x1d\x63\x40\x01\x00\x00\x0e\x00\x01\xc2\x33\x26\xb8\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
+
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	let other = fs::read(pack_dir.path().join("textures/blocks/stone.png")).unwrap();
+
+	write_file(pack_dir.path(), "textures/ui/Gray.png", VANILLA_GRAY);
+	write_file(pack_dir.path(), "textures/ui/break.png", &other);
+	write_file(pack_dir.path(), "textures/custom/a.png", VANILLA_GRAY);
+
+	let names = |output: &ZipArchive| -> Vec<String> { output.names() };
+	let has = |output: &ZipArchive, path: &str| names(output).iter().any(|name| name == path);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	assert!(has(&output, "textures/ui/Gray.png") && has(&output, "textures/ui/break.png"));
+
+	let remove = |options: &mut SquashOptions| {
+		options.global_options.bedrock_remove_vanilla_copies = true;
+	};
+	let output = squash(pack_dir.path(), remove).output.unwrap();
+	assert!(!has(&output, "textures/ui/Gray.png"));
+	assert!(has(&output, "textures/ui/break.png") && has(&output, "textures/custom/a.png"));
+
+	write_file(pack_dir.path(), "textures/ui/gray.texture_set.json", b"{}");
+	let output = squash(pack_dir.path(), remove).output.unwrap();
+	assert!(has(&output, "textures/ui/Gray.png"));
+}
+
+#[test]
+fn sound_banks_are_converted_to_ogg_only_when_asked() {
+	const BANK: &[u8] = include_bytes!("../bedrock_fsb/pop.fsb");
+
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(pack_dir.path(), "sounds/random/pop.fsb", BANK);
+	write_file(pack_dir.path(), "sounds/random/twin.fsb", BANK);
+	write_file(pack_dir.path(), "sounds/random/twin.ogg", b"OggS twin");
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	assert_eq!(output.read("sounds/random/pop.fsb").as_deref(), Some(BANK));
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_fsb_to_ogg = true;
+	})
+	.output
+	.unwrap();
+
+	let ogg = output.read("sounds/random/pop.ogg").unwrap();
+	assert!(ogg.starts_with(b"OggS") && ogg.len() < BANK.len());
+	assert!(output.read("sounds/random/pop.fsb").is_none());
+	assert_eq!(output.read("sounds/random/twin.fsb").as_deref(), Some(BANK));
 }

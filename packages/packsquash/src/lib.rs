@@ -30,7 +30,7 @@ use tokio::{fs::File, io::AsyncRead, runtime::Builder};
 
 use bedrock_obfuscation::BedrockObfuscation;
 use bedrock_pack::{BedrockFileKind, BedrockManifestError};
-use bedrock_text::BedrockText;
+use bedrock_text::{BedrockText, BedrockTextOptions};
 use config::ProcessedSquashOptions;
 use debug_log::{detail, detail_error, error_chain};
 use function_inliner::FunctionInliner;
@@ -69,6 +69,7 @@ pub mod vfs;
 mod bedrock_obfuscation;
 mod bedrock_pack;
 mod bedrock_text;
+mod bedrock_fsb;
 mod bedrock_tga;
 mod buffered_async_spooled_temp_file;
 #[cfg(test)]
@@ -647,7 +648,8 @@ impl PackSquasher {
 			));
 		let bedrock_obfuscation = (is_bedrock
 			&& !bedrock_world_template
-			&& options_holder.options.global_options.bedrock_obfuscation
+			&& (options_holder.options.global_options.bedrock_obfuscation
+				|| options_holder.options.global_options.bedrock_remove_unused)
 			&& runtime.block_on(bedrock_pack::has_module_type(
 				&*vfs,
 				&options_holder.options.pack_directory,
@@ -662,7 +664,9 @@ impl PackSquasher {
 						.options
 						.global_options
 						.ignore_system_and_hidden_files
-				}
+				},
+				options_holder.options.global_options.bedrock_obfuscation,
+				options_holder.options.global_options.bedrock_remove_unused
 			))
 		})
 		.map(Arc::new);
@@ -690,13 +694,19 @@ impl PackSquasher {
 							.global_options
 							.ignore_system_and_hidden_files
 					},
-					options_holder
-						.options
-						.global_options
-						.bedrock_minify_functions,
-					options_holder.options.global_options.bedrock_minify_lang,
-					options_holder.options.global_options.bedrock_wav_to_ogg,
-					options_holder.options.global_options.bedrock_tga_to_png
+					{
+						let global_options = &options_holder.options.global_options;
+
+						BedrockTextOptions {
+							minify_functions: global_options.bedrock_minify_functions,
+							minify_lang_files: global_options.bedrock_minify_lang,
+							minify_scripts: global_options.bedrock_minify_scripts,
+							convert_wav: global_options.bedrock_wav_to_ogg,
+							convert_tga: global_options.bedrock_tga_to_png,
+							remove_vanilla_copies: global_options.bedrock_remove_vanilla_copies,
+							convert_fsb: global_options.bedrock_fsb_to_ogg
+						}
+					}
 				))
 			})
 			.map(Arc::new);
@@ -1156,6 +1166,9 @@ impl PackSquasher {
 								}),
 							bedrock_text.as_ref().is_some_and(|text| {
 								text.converts_tga(pack_file_data.relative_path.as_str())
+							}),
+							bedrock_text.as_ref().is_some_and(|text| {
+								text.converts_fsb(pack_file_data.relative_path.as_str())
 							})
 						)
 						.rounded(
@@ -1173,11 +1186,25 @@ impl PackSquasher {
 						.and_then(|obfuscation| obfuscation.renamed(pack_file_data.relative_path.as_str()))
 						.map(|path| RelativePath::from_inner(path.to_owned()));
 
-					if bedrock_file_kind == Some(BedrockFileKind::ExcludedPackIcon) {
+					let left_out_reason = if bedrock_file_kind == Some(BedrockFileKind::ExcludedPackIcon) {
+						Some("Pack icon left out")
+					} else if bedrock_obfuscation.as_ref().is_some_and(|obfuscation| {
+						obfuscation.is_unused(pack_file_data.relative_path.as_str())
+					}) {
+						Some("Unused file left out")
+					} else if bedrock_text.as_ref().is_some_and(|text| {
+						text.is_vanilla_copy(pack_file_data.relative_path.as_str())
+					}) {
+						Some("Identical to the vanilla file, left out")
+					} else {
+						None
+					};
+
+					if let Some(left_out_reason) = left_out_reason {
 						if let Some(tx) = pack_file_status_sender {
 							tx.send(PackSquasherStatus::PackFileProcessed(PackFileStatus {
+								optimization_strategy: Cow::Borrowed(left_out_reason),
 								path: pack_file_data.relative_path,
-								optimization_strategy: Cow::Borrowed("Pack icon left out"),
 								optimization_error: None,
 								skipped: true,
 								intentionally_skipped: true

@@ -331,6 +331,11 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `true`
 	pub bedrock_minify_lang: bool,
+	/// If `true`, PackSquash removes the comments and the white space of the `.js` and `.mjs` files in the `scripts`
+	/// folder of Bedrock Edition packs, and leaves the names alone. A script that has a syntax error stays as it is.
+	///
+	/// **Default value**: `true`
+	pub bedrock_minify_scripts: bool,
 	/// If `true`, PackSquash minifies the `manifest.json` file of Bedrock Edition packs. Some tools read that file as
 	/// text, so it stays readable by default.
 	///
@@ -343,6 +348,13 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub bedrock_wav_to_ogg: bool,
+	/// If `true`, PackSquash converts the FMOD sound banks (`.fsb` files with one FADPCM or PCM sound) in the
+	/// `sounds` folder of Bedrock Edition packs to Ogg Vorbis, which is smaller. This is **lossy**, as the sound is
+	/// compressed twice, and the loop points of the bank are dropped. A bank that has an `.ogg` file with the same
+	/// name stays, and so do all banks if the sound definitions name a `.fsb` file with its extension.
+	///
+	/// **Default value**: `false`
+	pub bedrock_fsb_to_ogg: bool,
 	/// If `true`, PackSquash converts the `.tga` textures of Bedrock Edition packs to PNG when that makes them
 	/// smaller. The pixels do not change. A `.tga` file stays if the pack has a `.png` file with the same name, or
 	/// if any JSON file of the pack mentions `.tga`.
@@ -369,6 +381,21 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub bedrock_obfuscation: bool,
+	/// If `true`, PackSquash leaves out the textures and sounds of resource packs that no file of the pack names.
+	/// Files with a vanilla name stay, because they replace the vanilla file. Files that a script, function or
+	/// language file mentions, or whose folder a JSON string names, stay too. This is **lossy**: a file that
+	/// another pack or a script builds the name of at run time is gone. Test the result in the game.
+	///
+	/// **Default value**: `false`
+	pub bedrock_remove_unused: bool,
+	/// If `true`, PackSquash leaves out the textures of Bedrock Edition packs that are byte for byte the same as the
+	/// vanilla texture with the same path, because the game already has them. PackSquash knows the hashes of the
+	/// vanilla textures of Minecraft Bedrock Edition 1.26.70.3 (the Mojang bedrock-samples). A texture stays when its
+	/// folder has a `.texture_set.json` file. This changes the pack if the game has a newer vanilla texture than that
+	/// version, which the pack would have kept the old one of.
+	///
+	/// **Default value**: `false`
+	pub bedrock_remove_vanilla_copies: bool,
 	/// Copies a file that PackSquash can not optimize (wrong format, damaged, unsupported) as it
 	/// is, says so, and goes on, instead of failing. This also keeps files that mods read in
 	/// their own format. Files that can not be read, or fail after being partly written, still
@@ -480,11 +507,15 @@ impl Default for GlobalOptions {
 			inline_functions: false,
 			bedrock_minify_functions: true,
 			bedrock_minify_lang: true,
+			bedrock_minify_scripts: true,
 			bedrock_minify_manifest: false,
 			bedrock_wav_to_ogg: false,
+			bedrock_fsb_to_ogg: false,
 			bedrock_tga_to_png: true,
 			round_numbers: false,
 			bedrock_obfuscation: false,
+			bedrock_remove_unused: false,
+			bedrock_remove_vanilla_copies: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,
 			threads: hardware_threads,

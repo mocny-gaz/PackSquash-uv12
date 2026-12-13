@@ -67,7 +67,8 @@ impl BedrockFileKind {
 		minify_manifest: bool,
 		world_template: bool,
 		wav_to_ogg: bool,
-		tga_to_png: bool
+		tga_to_png: bool,
+		fsb_to_ogg: bool
 	) -> Self {
 		if world_template {
 			return if skip_pack_icon && matches!(relative_path, "pack_icon.png" | "bug_pack_icon.png")
@@ -103,6 +104,7 @@ impl BedrockFileKind {
 			Some("json") => Self::Json,
 			Some("ogg") => Self::OggAudio,
 			Some("wav") if wav_to_ogg => Self::WavAudio,
+			Some("fsb") if fsb_to_ogg => Self::WavAudio,
 			Some("tga") if tga_to_png => Self::TgaTexture,
 			// Other formats (TGA, JPEG, WAV, FSB, materials...) have no safe optimization, but
 			// the game needs them.

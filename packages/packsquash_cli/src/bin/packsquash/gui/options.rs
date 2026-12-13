@@ -133,6 +133,16 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "bedrock_minify_scripts",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "true",
+		hint: "Bedrock: remove comments and white space from scripts (names stay)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "bedrock_minify_manifest",
 		tab: 0,
 		kind: Kind::Bool,
@@ -148,6 +158,16 @@ pub const OPTIONS: &[Opt] = &[
 		kind: Kind::Bool,
 		default: "false",
 		hint: "Bedrock: convert .wav files to Ogg Vorbis (lossy)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_fsb_to_ogg",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: convert FMOD sound banks (.fsb) to Ogg Vorbis (lossy)",
 		choices: &[],
 		range: (None, None),
 		table: None
@@ -178,6 +198,26 @@ pub const OPTIONS: &[Opt] = &[
 		kind: Kind::Bool,
 		default: "false",
 		hint: "Bedrock: obfuscate the pack (random file names, escaped and padded JSON). Can not be undone",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_remove_unused",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: leave out textures and sounds that no file names (lossy)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
+		key: "bedrock_remove_vanilla_copies",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: leave out textures that are identical to the vanilla ones",
 		choices: &[],
 		range: (None, None),
 		table: None

@@ -9,7 +9,14 @@ async fn scan(pack_dir: &Path, files: &[&str]) -> BedrockObfuscation {
 		write_file(pack_dir, path, b"{}");
 	}
 
-	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+	BedrockObfuscation::scan(
+		&OsFilesystem,
+		pack_dir,
+		IteratorTraversalOptions::default(),
+		true,
+		false
+	)
+	.await
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -83,7 +90,9 @@ async fn names_are_different_on_every_run_and_never_take_an_existing_file() {
 	let second = BedrockObfuscation::scan(
 		&OsFilesystem,
 		pack_dir.path(),
-		IteratorTraversalOptions::default()
+		IteratorTraversalOptions::default(),
+		true,
+		false
 	)
 	.await;
 
@@ -103,7 +112,14 @@ async fn scan_with_content(pack_dir: &Path, files: &[(&str, &str)]) -> BedrockOb
 		write_file(pack_dir, path, content.as_bytes());
 	}
 
-	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+	BedrockObfuscation::scan(
+		&OsFilesystem,
+		pack_dir,
+		IteratorTraversalOptions::default(),
+		true,
+		false
+	)
+	.await
 }
 
 fn rewritten_json(obfuscation: &BedrockObfuscation, path: &str) -> serde_json::Value {
@@ -267,7 +283,14 @@ fn identifier_pack(pack_dir: &Path, extra: &[(&str, &str)]) {
 }
 
 async fn identifier_scan(pack_dir: &Path) -> BedrockObfuscation {
-	BedrockObfuscation::scan(&OsFilesystem, pack_dir, IteratorTraversalOptions::default()).await
+	BedrockObfuscation::scan(
+		&OsFilesystem,
+		pack_dir,
+		IteratorTraversalOptions::default(),
+		true,
+		false
+	)
+	.await
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
