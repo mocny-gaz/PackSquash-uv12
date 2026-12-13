@@ -94,7 +94,7 @@ The options that this fork adds:
 | `bedrock_minify_scripts` | `true` | Bedrock Edition: removes the comments and the white space of the scripts in `scripts`. The names stay. |
 | `bedrock_minify_lang` | `true` | Bedrock Edition: removes the empty lines and the `##` comment lines of `.lang` files. |
 | `bedrock_minify_manifest` | `false` | Bedrock Edition: minifies `manifest.json`. |
-| `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier, for the textures and sounds that JSON files name and for the geometry, animation and controller identifiers that the pack defines (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
+| `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier, for the textures and sounds that JSON files name and for the geometry, animation and controller identifiers and the bone names that the pack defines (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
 | `bedrock_remove_vanilla_copies` | `false` | Bedrock Edition: leaves out the textures that are byte for byte the same as the vanilla ones (version 1.26.70.3). |
 | `bedrock_remove_unused` | `false` | Bedrock Edition: leaves out the textures and sounds of resource packs that no file names. Files with a vanilla name stay. **Lossy.** |
 | `round_numbers` | `false` | Rounds the decimal numbers of model JSON files to 4 decimals: Java models, and Bedrock `models`, `animations` and `particles`. **Lossy.** |

@@ -15,6 +15,7 @@ use rand_xoshiro::rand_core::{Rng, SeedableRng};
 use crate::debug_log::detail;
 use crate::vfs::{IteratorTraversalOptions, VirtualFileSystem, read_file};
 
+mod bones;
 mod identifiers;
 
 #[cfg(test)]
@@ -59,6 +60,7 @@ pub(crate) struct BedrockObfuscation {
 	rewritten: HashMap<String, Arc<[u8]>>,
 	renamed_assets: usize,
 	renamed_identifiers: usize,
+	renamed_bones: usize,
 	unused: HashSet<String>
 }
 
@@ -204,6 +206,7 @@ impl BedrockObfuscation {
 		let mut ambiguous = HashSet::new();
 		let mut parsed = HashMap::new();
 		let mut mentions = HashSet::new();
+		let mut loose_tokens = HashSet::new();
 
 		let mut check_text = |text: &str, whole_string: bool, is_key: bool| {
 			let lowercase = text.to_ascii_lowercase();
@@ -259,6 +262,7 @@ impl BedrockObfuscation {
 				}
 
 				identifiers::collect_mentions(&text, &mut mentions);
+				bones::collect_tokens(&text, &mut loose_tokens);
 			}
 		}
 
@@ -268,6 +272,13 @@ impl BedrockObfuscation {
 
 				check_text(&text, false, false);
 				identifiers::collect_mentions(&text, &mut mentions);
+
+				if file_path
+					.extension()
+					.is_none_or(|extension| !extension.eq_ignore_ascii_case("lang"))
+				{
+					bones::collect_tokens(&text, &mut loose_tokens);
+				}
 			}
 		}
 
@@ -289,12 +300,17 @@ impl BedrockObfuscation {
 				rewritten: HashMap::new(),
 				renamed_assets: 0,
 				renamed_identifiers: 0,
+				renamed_bones: 0,
 				unused
 			};
 		}
 
 		let mut generator = Xoshiro128Plus::seed_from_u64(RandomState::new().hash_one(0_u8));
-		let identifier_renames = identifiers::plan(parsed.values(), &mentions, &mut generator);
+		let mut identifier_renames = identifiers::plan(parsed.values(), &mentions, &mut generator);
+		let bone_renames = bones::plan(parsed.values(), &loose_tokens, &mut generator);
+		let bone_renames_len = bone_renames.len();
+
+		identifier_renames.extend(bone_renames);
 		let mut random_name = |directory: &str, used_names: &HashSet<String>, extensions: &[&str]| loop {
 			let name: String = (0..NAME_LENGTH)
 				.map(|_| NAME_ALPHABET[generator.next_u32() as usize % NAME_ALPHABET.len()] as char)
@@ -360,7 +376,7 @@ impl BedrockObfuscation {
 		identifier_renames.sort();
 
 		for (old, new) in &identifier_renames {
-			detail!("{old}: identifier renamed to {new}");
+			detail!("{old}: renamed to {new}");
 		}
 
 		for path in json_to_rename {
@@ -377,7 +393,8 @@ impl BedrockObfuscation {
 			renames,
 			rewritten,
 			renamed_assets,
-			renamed_identifiers: identifier_renames.len(),
+			renamed_identifiers: identifier_renames.len() - bone_renames_len,
+			renamed_bones: bone_renames_len,
 			unused
 		}
 	}
@@ -397,12 +414,13 @@ impl BedrockObfuscation {
 	pub(crate) fn notice(&self) -> Option<String> {
 		let mut notices = Vec::new();
 
-		if !self.renames.is_empty() || self.renamed_identifiers > 0 {
+		if !self.renames.is_empty() || self.renamed_identifiers + self.renamed_bones > 0 {
 			notices.push(format!(
-				"{} files are renamed to random names, {} of them textures and sounds, {} identifiers are renamed, and {} JSON files are updated to match. The names are in the debug log",
+				"{} files are renamed to random names, {} of them textures and sounds, {} identifiers and {} bone names are renamed, and {} JSON files are updated to match. The names are in the debug log",
 				self.renames.len(),
 				self.renamed_assets,
 				self.renamed_identifiers,
+				self.renamed_bones,
 				self.rewritten.len()
 			));
 		}

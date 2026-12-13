@@ -1187,7 +1187,8 @@ and edit, and the game still reads them:
   - a `.texture_set.json` file is in the same folder.
 
 - The identifiers that the pack defines get random names too: `geometry.` identifiers,
-  `animation.` names, `controller.animation.` names and `controller.render.` names.
+  `animation.` names, `controller.animation.` names and `controller.render.` names, and
+  the names of the bones of the geometries of the pack.
   Every JSON string or key that is exactly one of them is rewritten, including the
   `geometry.child:geometry.parent` form. An identifier keeps its name when it is not
   certain that every use is found:
@@ -1197,6 +1198,14 @@ and edit, and the game still reads them:
   - a JSON string has it inside a longer text, such as a Molang expression, or with
     other letter case,
   - the pack defines two identifiers that only differ in letter case.
+
+  A bone name changes only when every use of it is a bone of a geometry of the pack, its
+  `parent` or a bone of an animation. It stays when it is a bone name of the vanilla models
+  (the game animates those bones), when any other JSON string or key has it, such as a
+  render controller `part_visibility` or `materials`, when a wildcard like `leg*` matches it,
+  when a script or function has it as a word, or when another bone only differs in letter
+  case. Particle names, sound events and entity events are never renamed, because a
+  behavior pack or a command names them.
 
   A behavior pack or a script that uses an identifier of this resource pack by its
   name, like `/playanimation` or a block geometry, is not changed. Do not use this

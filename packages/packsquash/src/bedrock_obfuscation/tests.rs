@@ -377,3 +377,61 @@ async fn identifiers_that_scripts_commands_or_longer_strings_mention_are_kept() 
 	assert!(entity.contains("\"controller.animation.mob.move\""));
 	assert!(!entity.contains("geometry.child"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn bones_are_renamed_only_when_every_use_is_known() {
+	let pack_dir = temp_dir();
+
+	for (path, data) in [
+		(
+			"models/entity/a.geo.json",
+			r#"{"format_version": "1.12.0", "minecraft:geometry": [{"description": {"identifier": "geometry.mob"}, "bones": [{"name": "tail_one"}, {"name": "tail_two", "parent": "tail_one"}, {"name": "body"}, {"name": "wing_a"}, {"name": "fin_a"}, {"name": "glob_leg"}, {"name": "Case_a"}, {"name": "case_a"}]}]}"#
+		),
+		(
+			"animations/a.json",
+			r#"{"animations": {"animation.mob.idle": {"bones": {"tail_one": {"rotation": [1, 0, 0]}, "tail_two": {}, "body": {}, "wing_a": {}}}}}"#
+		),
+		(
+			"render_controllers/a.json",
+			r#"{"render_controllers": {"controller.render.mob": {"part_visibility": [{"wing_a": "q.x"}], "materials": [{"*": "Material.default"}, {"glob_*": "Material.other"}]}}}"#
+		),
+		("scripts/main.js", "log('fin_a')")
+	] {
+		write_file(pack_dir.path(), path, data.as_bytes());
+	}
+
+	let obfuscation = identifier_scan(pack_dir.path()).await;
+	let json = |path: &str| -> Value {
+		serde_json::from_slice(&obfuscation.rewritten(path).unwrap()).unwrap()
+	};
+	let geometry = json("models/entity/a.geo.json");
+	let bones = &geometry["minecraft:geometry"][0]["bones"];
+	let names: Vec<&str> = bones
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|bone| bone["name"].as_str().unwrap())
+		.collect();
+
+	assert_eq!(obfuscation.renamed_bones, 2);
+	assert!(names[0].len() == NAME_LENGTH && names[1].len() == NAME_LENGTH);
+	assert_eq!(bones[1]["parent"], names[0]);
+	assert_eq!(
+		names[2..],
+		["body", "wing_a", "fin_a", "glob_leg", "Case_a", "case_a"]
+	);
+
+	let animation = json("animations/a.json");
+	let animated = animation["animations"]
+		.as_object()
+		.unwrap()
+		.values()
+		.next()
+		.unwrap()["bones"]
+		.as_object()
+		.unwrap();
+
+	assert!(animated.contains_key(names[0]) && animated.contains_key(names[1]));
+	assert!(animated.contains_key("body") && animated.contains_key("wing_a"));
+	assert!(!animated.contains_key("tail_one"));
+}

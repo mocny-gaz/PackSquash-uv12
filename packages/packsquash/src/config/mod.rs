@@ -375,7 +375,7 @@ pub struct GlobalOptions {
 	/// files by the identifier inside. It writes every character of every JSON string as a `\uXXXX` escape, puts a
 	/// comment full of blank lines before the JSON, and thousands of blank lines and a no-break space after it. The
 	/// textures and sounds that a JSON file of the pack names, and the geometry, animation and controller identifiers
-	/// that the pack defines, get random names too, and those JSON files are updated to match, unless a reference is
+	/// and the bone names that the pack defines, get random names too, and those JSON files are updated to match, unless a reference is
 	/// not certain (see the documentation). The obfuscation can not be undone, because
 	/// the names are gone. `manifest.json` and `contents.json` stay as they are. Test the result in the game.
 	///
