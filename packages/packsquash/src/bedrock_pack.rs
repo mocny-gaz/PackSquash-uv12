@@ -196,7 +196,7 @@ impl BedrockFileKind {
 			}
 			Self::Passthrough => Some(FileOptions::CustomFileOptions(CustomFileOptions {
 				force_include: true,
-				..CustomFileOptions::default()
+				copy_as_is: true
 			})),
 			Self::Unknown | Self::ExcludedPackIcon => None
 		}

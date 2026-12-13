@@ -66,16 +66,17 @@ pub mod pack_archive;
 pub mod pause;
 pub mod vfs;
 
+mod bedrock_fsb;
 mod bedrock_obfuscation;
 mod bedrock_pack;
 mod bedrock_text;
-mod bedrock_fsb;
 mod bedrock_tga;
 mod buffered_async_spooled_temp_file;
 #[cfg(test)]
 mod copy_as_is_tests;
 mod debug_log;
 mod function_inliner;
+mod generic_files;
 mod mcchanges;
 #[cfg(feature = "optifine")]
 mod optifine_sky;
@@ -1623,6 +1624,29 @@ async fn match_and_process_pack_file(
 	pack_file_optimization_failed: &AtomicBool,
 	pack_file_status_sender: Option<&Sender<PackSquasherStatus>>
 ) -> bool {
+	let generic_file_data;
+	let file_data_override = if squash_options.global_options.optimise_unknown_files
+		&& file_data_override.is_none()
+		&& matches!(
+			file_options,
+			Some(FileOptions::CustomFileOptions(CustomFileOptions {
+				force_include: true,
+				copy_as_is: false,
+				..
+			}))
+		)
+		&& generic_files::can_optimize(pack_file_data.relative_path.as_str())
+	{
+		generic_file_data = match vfs::read_file(vfs, &pack_file_data.file_path).await {
+			Some(data) => generic_files::optimize(pack_file_data.relative_path.as_str(), &data)
+				.map(Arc::<[u8]>::from),
+			None => None
+		};
+		generic_file_data.as_ref().or(file_data_override)
+	} else {
+		file_data_override
+	};
+
 	let renamed_pack_file_data;
 	let pack_file_data = if let Some(output_path) = output_path {
 		renamed_pack_file_data = VfsPackFileIterEntry {

@@ -393,6 +393,16 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "optimise_unknown_files",
+		tab: 1,
+		kind: Kind::Bool,
+		default: "true",
+		hint: "Minify JSON and recompress PNG files that PackSquash does not know but keeps (lossless)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "archive_depth",
 		tab: 1,
 		kind: Kind::Int,

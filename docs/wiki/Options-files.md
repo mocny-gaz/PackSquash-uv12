@@ -24,6 +24,7 @@
   - [`automatic_asset_types_mask_detection`](#automatic_asset_types_mask_detection)
   - [`optimise_mods`](#optimise_mods)
   - [`keep_unknown_files`](#keep_unknown_files)
+  - [`optimise_unknown_files`](#optimise_unknown_files)
   - [`copy_failed_files`](#copy_failed_files)
   - [`skip_pack_icon`](#skip_pack_icon)
   - [`validate_pack_metadata_file`](#validate_pack_metadata_file)
@@ -521,6 +522,25 @@ Example:
 ```toml
 keep_unknown_files = true
 ```
+
+### `optimise_unknown_files`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `true`
+
+If `true`, PackSquash applies the optimizations that do not depend on what a file is for to the
+files that it does not know but includes. These are the files that
+[`keep_unknown_files`](#keep_unknown_files) keeps, and the files that a file option with
+`force_include = true` includes, like the files inside the directory of a pack overlay. The
+optimizations are:
+
+- JSON files (`.json` and `.mcmeta`) lose their insignificant white space. Strings and numbers stay
+  byte for byte as they are. A file with comments, trailing commas or other errors is copied as it is.
+- PNG files are recompressed. No pixel and no chunk is lost.
+
+A file that does not get smaller is copied as it is. A file option with `copy_as_is = true` is never
+optimized.
 
 ### `copy_failed_files`
 

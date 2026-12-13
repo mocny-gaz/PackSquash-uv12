@@ -414,6 +414,14 @@ pub struct GlobalOptions {
 		alias = "include_unrecognized_asset_files"
 	)]
 	pub include_unrecognized_asset_files: bool,
+	/// If `true`, PackSquash applies the optimizations that do not depend on what a file is for to the files that it
+	/// does not know, but includes: the files kept by `keep_unknown_files`, and the files that a file option
+	/// force includes. JSON files lose their insignificant white space, and PNG files are recompressed without
+	/// losing any pixel or chunk. A file that is not valid, or that does not get smaller, is copied as it is. File
+	/// options with `copy_as_is` are never optimized.
+	///
+	/// **Default value**: `true`
+	pub optimise_unknown_files: bool,
 	/// The mods whose files get special optimizations. Every folder of `assets` besides
 	/// `minecraft` is a mod, and its files are optimized as usual anyway. `auto` finds the mods
 	/// in the pack folders, an array replaces that, and an empty array optimizes only the vanilla
@@ -479,6 +487,7 @@ impl Default for GlobalOptions {
 		Self {
 			skip_pack_icon: false,
 			include_unrecognized_asset_files: true,
+			optimise_unknown_files: true,
 			copy_failed_files: true,
 			validate_pack_metadata_file: true,
 			fix_pack_metadata: true,

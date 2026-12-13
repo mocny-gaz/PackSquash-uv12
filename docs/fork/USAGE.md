@@ -106,6 +106,7 @@ The options that this fork adds:
 | `pack_edition` | `'auto'` | `'auto'` treats a pack with `manifest.json` and no `pack.mcmeta` as a Bedrock Edition pack. Other values are `'java'` and `'bedrock'`. |
 | `copy_as_is` (file option) | `false` | When `true`, copies the files that match the glob exactly as they are. |
 | `keep_unknown_files` | `true` | Keeps every file in a folder of `assets` (any namespace, so mods work), copying the ones that PackSquash does not know. Set to `false` to skip them. |
+| `optimise_unknown_files` | `true` | Minifies JSON and recompresses PNG files that PackSquash does not know but keeps, or that a file option force includes. Lossless. |
 | `copy_failed_files` | `true` | A file that can not be optimized is copied as it is, with a notice, instead of failing the pack. |
 | `archive_depth` | `4` | How many directory levels are searched for the pack when `pack_directory` is an archive. |
 | `archive_max_mib` | `16384` | The most data, in MiB, that is extracted from an archive. |

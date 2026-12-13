@@ -6,7 +6,9 @@ use serde_json::json;
 use spng::{ContextFlags, DecodeFlags, Format};
 
 use super::*;
-use crate::config::{GlobalOptions, SquashOptions, ZipSpecConformanceLevel};
+use crate::config::{
+	CustomFileOptions, FileOptions, GlobalOptions, SquashOptions, ZipSpecConformanceLevel
+};
 use crate::mcchanges::ZipArchive;
 use crate::mcchanges::tests::{png, temp_dir, write_file};
 use crate::vfs::os_fs::OsFilesystem;
@@ -1174,4 +1176,68 @@ fn sound_banks_are_converted_to_ogg_only_when_asked() {
 	assert!(ogg.starts_with(b"OggS") && ogg.len() < BANK.len());
 	assert!(output.read("sounds/random/pop.fsb").is_none());
 	assert_eq!(output.read("sounds/random/twin.fsb").as_deref(), Some(BANK));
+}
+
+#[test]
+fn force_included_unknown_java_files_are_optimized_unless_asked_not_to() {
+	let pack_dir = temp_dir();
+	write_file(
+		pack_dir.path(),
+		"pack.mcmeta",
+		br#"{"pack": {"pack_format": 34, "description": "a"}}"#
+	);
+	write_file(
+		pack_dir.path(),
+		"overlay_1/assets/minecraft/data/a.json",
+		b"{\n  \"a\": [ 1.0, 2 ]\n}\n"
+	);
+	write_file(
+		pack_dir.path(),
+		"overlay_1/assets/minecraft/data/b.json",
+		b"{ \"a\": 1, }"
+	);
+	write_file(pack_dir.path(), "overlay_1/other/c.json", b"{ }");
+
+	let squash_with = |optimise: bool, copy_as_is: bool| {
+		squash(pack_dir.path(), |options| {
+			options.global_options.optimise_unknown_files = optimise;
+			options.file_options.insert(
+				"overlay_1/**".to_owned(),
+				FileOptions::CustomFileOptions(CustomFileOptions {
+					force_include: true,
+					copy_as_is,
+					..Default::default()
+				})
+			);
+		})
+		.output
+		.unwrap()
+	};
+
+	let output = squash_with(true, false);
+	assert_eq!(
+		output
+			.read("overlay_1/assets/minecraft/data/a.json")
+			.as_deref(),
+		Some(br#"{"a":[1.0,2]}"#.as_slice())
+	);
+	assert_eq!(
+		output
+			.read("overlay_1/assets/minecraft/data/b.json")
+			.as_deref(),
+		Some(b"{ \"a\": 1, }".as_slice())
+	);
+	assert_eq!(
+		output.read("overlay_1/other/c.json").as_deref(),
+		Some(b"{}".as_slice())
+	);
+
+	for output in [squash_with(false, false), squash_with(true, true)] {
+		assert_eq!(
+			output
+				.read("overlay_1/assets/minecraft/data/a.json")
+				.as_deref(),
+			Some(b"{\n  \"a\": [ 1.0, 2 ]\n}\n".as_slice())
+		);
+	}
 }
