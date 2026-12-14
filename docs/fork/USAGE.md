@@ -97,6 +97,7 @@ The options that this fork adds:
 | `bedrock_obfuscation` | `false` | Bedrock Edition: random names for the JSON files that the game finds by identifier, for the textures and sounds that JSON files name and for the geometry, animation and controller identifiers and the bone names that the pack defines (their references are rewritten), all JSON strings as `\u` escapes, and blank line padding around the JSON. Can not be undone. |
 | `bedrock_remove_vanilla_copies` | `false` | Bedrock Edition: leaves out the textures that are byte for byte the same as the vanilla ones (version 1.26.70.3). |
 | `bedrock_remove_unused` | `false` | Bedrock Edition: leaves out the textures and sounds of resource packs that no file names. Files with a vanilla name stay. **Lossy.** |
+| `bedrock_brarchive` | `false` | Bedrock Edition: puts the processed JSON files of `animation_controllers`, `animations`, `attachables`, `entity`, `models` and `render_controllers` in `.brarchive` archives. Needs Minecraft 1.26.40 or newer. |
 | `round_numbers` | `false` | Rounds the decimal numbers of model JSON files to 4 decimals: Java models, and Bedrock `models`, `animations` and `particles`. **Lossy.** |
 | `bedrock_tga_to_png` | `true` | Bedrock Edition: converts `.tga` textures to PNG when that makes them smaller. Lossless. A `.tga` that has a `.png` with the same name, or that a JSON file names, stays. |
 | `bedrock_fsb_to_ogg` | `false` | Bedrock Edition: converts the FMOD sound banks (`.fsb`) with one FADPCM or PCM sound to Ogg Vorbis. **Lossy.** |

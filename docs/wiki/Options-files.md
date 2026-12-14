@@ -51,6 +51,7 @@
   - [`round_numbers`](#round_numbers)
   - [`bedrock_obfuscation`](#bedrock_obfuscation)
   - [`bedrock_remove_unused`](#bedrock_remove_unused)
+  - [`bedrock_brarchive`](#bedrock_brarchive)
   - [`bedrock_remove_vanilla_copies`](#bedrock_remove_vanilla_copies)
   - [`archive_depth`](#archive_depth)
   - [`archive_max_mib`](#archive_max_mib)
@@ -1254,6 +1255,31 @@ the same checks as [`bedrock_obfuscation`](#bedrock_obfuscation), so a file stay
 
 **This is lossy.** A file that a behavior pack, another pack or a script names at run time, by
 building the path, is gone. Test the result in the game.
+
+### `bedrock_brarchive`
+
+**Type**: [Boolean](https://toml.io/en/v1.0.0#boolean)
+
+**Default value**: `false`
+
+If `true`, PackSquash puts the processed JSON files of some folders of Bedrock Edition packs in
+`.brarchive` archives, and leaves the loose files out. This is what the pack optimizer of Mojang does.
+An archive is an uncompressed bundle of files, which the game loads faster than many small files, and
+which compresses better in the ZIP file, because the ZIP file has one entry less for each JSON file.
+
+The folders are `animation_controllers`, `animations`, `attachables`, `entity`, `models` and
+`render_controllers`, and the archives are in the `__brarchive` folder, named after the folder they
+replace. The `models/entity` folder gets its own archive, `__brarchive/models/entity.brarchive`. A
+subpack gets its own `__brarchive` folder. Other files, like `manifest.json`, stay as they are.
+`manifest.json` is minified, and gets the `pack_optimization_version` key that the optimizer of
+Mojang adds to the header.
+
+PackSquash reads the archives of the pack it optimizes, whether this option is `true` or not, so a pack that
+already has archives can be optimized, and then be stored with or without archives.
+
+**Only Minecraft Bedrock Edition 1.26.40 and newer find the files in the archives.** Older versions
+see a pack without those files, so do not use this option for packs that must work in them. This
+option does nothing for world templates. Test the result in the game, because PackSquash can not.
 
 ### `bedrock_remove_vanilla_copies`
 

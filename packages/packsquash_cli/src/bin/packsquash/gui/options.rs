@@ -213,6 +213,16 @@ pub const OPTIONS: &[Opt] = &[
 		table: None
 	},
 	Opt {
+		key: "bedrock_brarchive",
+		tab: 0,
+		kind: Kind::Bool,
+		default: "false",
+		hint: "Bedrock: put the JSON files of entities, models and animations in .brarchive archives (1.26.40 or newer)",
+		choices: &[],
+		range: (None, None),
+		table: None
+	},
+	Opt {
 		key: "bedrock_remove_vanilla_copies",
 		tab: 0,
 		kind: Kind::Bool,

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
 use flate2::read::GzDecoder;
+use json_comments::StripComments;
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
 use oxc_parser::Parser;
@@ -41,7 +42,8 @@ pub(crate) struct BedrockTextOptions {
 	pub(crate) convert_wav: bool,
 	pub(crate) convert_tga: bool,
 	pub(crate) remove_vanilla_copies: bool,
-	pub(crate) convert_fsb: bool
+	pub(crate) convert_fsb: bool,
+	pub(crate) brarchive: bool
 }
 
 pub(crate) struct BedrockText {
@@ -81,6 +83,18 @@ fn minify_script(text: &str) -> String {
 		.code
 }
 
+fn with_optimization_version(data: &[u8]) -> Option<Vec<u8>> {
+	let mut manifest: serde_json::Value = serde_json::from_reader(StripComments::new(data)).ok()?;
+
+	manifest
+		.get_mut("header")?
+		.as_object_mut()?
+		.entry("pack_optimization_version")
+		.or_insert_with(|| "0.1.0".into());
+
+	serde_json::to_vec(&manifest).ok()
+}
+
 fn minify_lang(text: &str) -> String {
 	text.split_inclusive('\n')
 		.filter(|line| {
@@ -105,7 +119,8 @@ impl BedrockText {
 			convert_wav,
 			convert_tga,
 			remove_vanilla_copies,
-			convert_fsb
+			convert_fsb,
+			brarchive
 		} = options;
 		let mut rewritten = HashMap::new();
 		let mut too_long = Vec::new();
@@ -175,6 +190,15 @@ impl BedrockText {
 
 				explicit_wav |= text.contains(".wav");
 				explicit_fsb |= text.contains(".fsb");
+			}
+
+			if brarchive
+				&& lowercase_path == "manifest.json"
+				&& let Some(data) = read_file(vfs, &pack_file.file_path).await
+				&& let Some(manifest) = with_optimization_version(&data)
+			{
+				rewritten.insert(relative_path.to_owned(), manifest.into());
+				continue;
 			}
 
 			let minify: fn(&str) -> String =

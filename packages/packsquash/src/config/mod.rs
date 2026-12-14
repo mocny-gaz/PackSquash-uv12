@@ -388,6 +388,15 @@ pub struct GlobalOptions {
 	///
 	/// **Default value**: `false`
 	pub bedrock_remove_unused: bool,
+	/// If `true`, PackSquash puts the JSON files of the `animation_controllers`, `animations`, `attachables`,
+	/// `entity`, `models` and `render_controllers` folders of Bedrock Edition packs in `.brarchive` archives, one
+	/// per folder, and leaves the loose files out. This is what the optimizer of Mojang does. The game loads
+	/// archives faster, and the ZIP file is smaller. `manifest.json` gets the `pack_optimization_version` key of
+	/// that optimizer, and is minified. Only a Minecraft Bedrock Edition version that reads archives (1.26.40 or
+	/// newer) finds those files, so do not use this option if the pack must work in older versions.
+	///
+	/// **Default value**: `false`
+	pub bedrock_brarchive: bool,
 	/// If `true`, PackSquash leaves out the textures of Bedrock Edition packs that are byte for byte the same as the
 	/// vanilla texture with the same path, because the game already has them. PackSquash knows the hashes of the
 	/// vanilla textures of Minecraft Bedrock Edition 1.26.70.3 (the Mojang bedrock-samples). A texture stays when its
@@ -524,6 +533,7 @@ impl Default for GlobalOptions {
 			round_numbers: false,
 			bedrock_obfuscation: false,
 			bedrock_remove_unused: false,
+			bedrock_brarchive: false,
 			bedrock_remove_vanilla_copies: false,
 			#[cfg(any(feature = "optifine", feature = "mtr3"))]
 			optimise_mods: OptimiseMods::Auto,

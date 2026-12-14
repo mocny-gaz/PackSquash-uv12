@@ -1241,3 +1241,158 @@ fn force_included_unknown_java_files_are_optimized_unless_asked_not_to() {
 		);
 	}
 }
+
+#[test]
+fn json_files_go_to_archives_only_when_asked() {
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	for (path, data) in [
+		("entity/a.entity.json", br#"{"a": 1}"#.as_slice()),
+		("entity/b.entity.json", br#"{"a": 1}"#.as_slice()),
+		("models/entity/c.geo.json", br#"{"c": [1, 2]}"#.as_slice()),
+		("subpacks/high/animations/d.json", br#"{"d": 4}"#.as_slice()),
+		("blocks.json", br#"{"e": 5}"#.as_slice()),
+		("textures/terrain_texture.json", br#"{"f": 6}"#.as_slice())
+	] {
+		write_file(pack_dir.path(), path, data);
+	}
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	assert!(output.read("entity/a.entity.json").is_some());
+	assert!(output.read("__brarchive/entity.brarchive").is_none());
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_brarchive = true;
+	})
+	.output
+	.unwrap();
+
+	for loose in [
+		"entity/a.entity.json",
+		"entity/b.entity.json",
+		"models/entity/c.geo.json",
+		"subpacks/high/animations/d.json"
+	] {
+		assert!(output.read(loose).is_none(), "{loose}");
+	}
+	for kept in ["blocks.json", "textures/terrain_texture.json"] {
+		assert!(output.read(kept).is_some(), "{kept}");
+	}
+
+	let entries = |path: &str| {
+		crate::bedrock_brarchive::parse(&output.read(path).unwrap_or_else(|| panic!("{path}")))
+			.unwrap()
+	};
+	assert_eq!(
+		entries("__brarchive/entity.brarchive"),
+		vec![
+			("a.entity.json".to_owned(), br#"{"a":1}"#.to_vec()),
+			("b.entity.json".to_owned(), br#"{"a":1}"#.to_vec())
+		]
+	);
+	assert_eq!(
+		entries("__brarchive/models/entity.brarchive"),
+		vec![("c.geo.json".to_owned(), br#"{"c":[1,2]}"#.to_vec())]
+	);
+	assert_eq!(
+		entries("subpacks/high/__brarchive/animations.brarchive"),
+		vec![("d.json".to_owned(), br#"{"d":4}"#.to_vec())]
+	);
+
+	let manifest: serde_json::Value =
+		serde_json::from_slice(&output.read("manifest.json").unwrap()).unwrap();
+	assert_eq!(manifest["header"]["pack_optimization_version"], "0.1.0");
+}
+
+#[test]
+fn archives_of_the_pack_are_read_and_their_files_optimized() {
+	use crate::bedrock_brarchive::{build, parse};
+	use std::collections::BTreeMap;
+
+	let archive = |entries: &[(&str, &[u8])]| {
+		build(
+			&entries
+				.iter()
+				.map(|(name, data)| ((*name).to_owned(), data.to_vec()))
+				.collect::<BTreeMap<_, _>>()
+		)
+		.unwrap()
+	};
+
+	let pack_dir = temp_dir();
+	bedrock_pack(pack_dir.path());
+	write_file(
+		pack_dir.path(),
+		"__brarchive/entity.brarchive",
+		&archive(&[
+			("a.entity.json", b"{\n  \"a\": 1\n}\n"),
+			("b.entity.json", br#"{"\u0061\u0062": "\u0063"} trailing"#),
+			("stub.entity.json", b"")
+		])
+	);
+	write_file(
+		pack_dir.path(),
+		"subpacks/high/__brarchive/animations.brarchive",
+		&archive(&[("d.json", b"{ \"d\": 4 }")])
+	);
+	write_file(
+		pack_dir.path(),
+		"__brarchive/models.brarchive",
+		b"not an archive"
+	);
+
+	let output = squash(pack_dir.path(), |_| {}).output.unwrap();
+	assert!(output.read("__brarchive/entity.brarchive").is_none());
+	assert!(
+		output
+			.read("subpacks/high/__brarchive/animations.brarchive")
+			.is_none()
+	);
+	assert_eq!(
+		output.read("entity/a.entity.json").as_deref(),
+		Some(br#"{"a":1}"#.as_slice())
+	);
+	assert_eq!(
+		output.read("entity/b.entity.json").as_deref(),
+		Some(br#"{"ab":"c"}"#.as_slice())
+	);
+	assert!(output.read("entity/stub.entity.json").is_none());
+	assert_eq!(
+		output.read("subpacks/high/animations/d.json").as_deref(),
+		Some(br#"{"d":4}"#.as_slice())
+	);
+	assert_eq!(
+		output.read("__brarchive/models.brarchive").as_deref(),
+		Some(b"not an archive".as_slice())
+	);
+
+	let output = squash(pack_dir.path(), |options| {
+		options.global_options.bedrock_brarchive = true;
+	})
+	.output
+	.unwrap();
+	assert!(output.read("entity/a.entity.json").is_none());
+	assert_eq!(
+		parse(&output.read("__brarchive/entity.brarchive").unwrap()).unwrap(),
+		vec![
+			("a.entity.json".to_owned(), br#"{"a":1}"#.to_vec()),
+			("b.entity.json".to_owned(), br#"{"ab":"c"}"#.to_vec())
+		]
+	);
+
+	let template = temp_dir();
+	bedrock_pack(template.path());
+	write_file(
+		template.path(),
+		"manifest.json",
+		MANIFEST.replace("resources", "world_template").as_bytes()
+	);
+	let bytes = archive(&[("a.entity.json", b"{ }")]);
+	write_file(template.path(), "__brarchive/entity.brarchive", &bytes);
+
+	let output = squash(template.path(), |_| {}).output.unwrap();
+	assert_eq!(
+		output.read("__brarchive/entity.brarchive").as_deref(),
+		Some(bytes.as_slice())
+	);
+}

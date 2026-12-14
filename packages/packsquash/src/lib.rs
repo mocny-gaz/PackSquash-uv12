@@ -66,6 +66,7 @@ pub mod pack_archive;
 pub mod pause;
 pub mod vfs;
 
+mod bedrock_brarchive;
 mod bedrock_fsb;
 mod bedrock_obfuscation;
 mod bedrock_pack;
@@ -463,7 +464,17 @@ impl PackSquasher {
 			options_holder.options.global_options.optimise_mods = config::OptimiseMods::Only(mods);
 		}
 
-		let vfs = Arc::new(vfs);
+		let expand_archives = is_bedrock
+			&& !runtime.block_on(bedrock_pack::has_module_type(
+				&vfs,
+				&options_holder.options.pack_directory,
+				"world_template"
+			));
+		let vfs = Arc::new(runtime.block_on(bedrock_brarchive::ExpandingVfs::new(
+			vfs,
+			&options_holder.options.pack_directory,
+			expand_archives
+		)));
 		let asset_type_matcher = Arc::new(PackFileAssetTypeMatcher::new(
 			tweak_asset_types_mask_from_global_options(
 				asset_types_mask,
@@ -705,7 +716,8 @@ impl PackSquasher {
 							convert_wav: global_options.bedrock_wav_to_ogg,
 							convert_tga: global_options.bedrock_tga_to_png,
 							remove_vanilla_copies: global_options.bedrock_remove_vanilla_copies,
-							convert_fsb: global_options.bedrock_fsb_to_ogg
+							convert_fsb: global_options.bedrock_fsb_to_ogg,
+							brarchive: global_options.bedrock_brarchive
 						}
 					}
 				))
@@ -791,6 +803,13 @@ impl PackSquasher {
 					Err((err, _)) => return Err(err.into())
 				}
 			);
+
+			if is_bedrock
+				&& !bedrock_world_template
+				&& options_holder.options.global_options.bedrock_brarchive
+			{
+				squash_zip.enable_brarchive();
+			}
 
 			let mut pack_file_tasks = Vec::with_capacity(squash_zip.previous_file_count());
 

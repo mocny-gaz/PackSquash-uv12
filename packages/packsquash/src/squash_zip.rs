@@ -7,7 +7,7 @@ use std::{
 	num::{NonZeroU64, TryFromIntError},
 	path::Path,
 	string::FromUtf8Error,
-	sync::LazyLock,
+	sync::{LazyLock, OnceLock},
 	time::SystemTime
 };
 
@@ -32,8 +32,11 @@ use self::{
 	}
 };
 use crate::{
-	RelativePath, buffered_async_spooled_temp_file::BufferedAsyncSpooledTempFile,
-	config::PercentageInteger, zopfli_iterations_time_model::ZopfliIterationsTimeModel
+	RelativePath,
+	bedrock_brarchive::{self, BrarchiveCollector},
+	buffered_async_spooled_temp_file::BufferedAsyncSpooledTempFile,
+	config::PercentageInteger,
+	zopfli_iterations_time_model::ZopfliIterationsTimeModel
 };
 
 pub use self::obfuscation_engine::FileListingCircumstances;
@@ -182,6 +185,7 @@ pub struct SquashZip<F: AsyncRead + AsyncSeek + Unpin> {
 	zopfli_iterations_time_model: ZopfliIterationsTimeModel,
 	obfuscation_engine: ObfuscationEngine,
 	previous_zip_contents: AHashMap<RelativePath<'static>, PreviousFile>,
+	brarchive: OnceLock<BrarchiveCollector>,
 	state: Mutex<MutableSquashZipState<F>>
 }
 
@@ -200,6 +204,12 @@ pub static SYSTEM_TIME_SANITIZER: LazyLock<SystemTimeSanitizer<Aes256>> =
 	LazyLock::new(SystemTimeSanitizer::new);
 
 impl<F: AsyncRead + AsyncSeek + Unpin> SquashZip<F> {
+	/// Makes the processed JSON files that Bedrock Edition reads from `.brarchive` archives be
+	/// stored in archives instead of as normal files. The archives are written when finishing.
+	pub fn enable_brarchive(&self) {
+		self.brarchive.get_or_init(BrarchiveCollector::default);
+	}
+
 	/// Creates a new instance of this struct, that may leverage the
 	/// results of a ZIP file generated in a previous run to speed up
 	/// the process of compressing the current pack.
@@ -252,6 +262,7 @@ impl<F: AsyncRead + AsyncSeek + Unpin> SquashZip<F> {
 			),
 			settings,
 			obfuscation_engine,
+			brarchive: OnceLock::new(),
 			state: Mutex::new(MutableSquashZipState {
 				output_zip,
 				previous_zip,
@@ -280,11 +291,25 @@ impl<F: AsyncRead + AsyncSeek + Unpin> SquashZip<F> {
 	pub async fn add_file<T: AsRef<[u8]>>(
 		&self,
 		path: &RelativePath<'_>,
-		processed_data: impl Stream<Item = T> + Unpin,
+		mut processed_data: impl Stream<Item = T> + Unpin,
 		skip_compression: bool,
 		file_size_hint: usize,
 		listing_circumstances: FileListingCircumstances
 	) -> Result<(), SquashZipError> {
+		if let Some(collector) = self.brarchive.get()
+			&& let Some((archive_path, name)) = bedrock_brarchive::target(path.as_str())
+		{
+			let mut data = Vec::with_capacity(file_size_hint);
+
+			while let Some(chunk) = processed_data.next().await {
+				data.extend_from_slice(chunk.as_ref());
+			}
+
+			collector.insert(archive_path, name, data);
+
+			return Ok(());
+		}
+
 		let (mut local_file_header, mut compressed_data_scratch_file) = self
 			.compress_and_generate_local_header(
 				path,
@@ -416,6 +441,10 @@ impl<F: AsyncRead + AsyncSeek + Unpin> SquashZip<F> {
 	/// file didn't exist before, or there is no available data about when this file
 	/// was added.
 	pub fn file_process_time(&self, file_path: &RelativePath<'_>) -> Option<SystemTime> {
+		if self.brarchive.get().is_some() && bedrock_brarchive::target(file_path.as_str()).is_some() {
+			return None;
+		}
+
 		self.previous_zip_contents
 			.get(file_path)
 			.map(|previous_file| previous_file.squash_time)
@@ -637,7 +666,25 @@ impl<F: AsyncRead + AsyncSeek + Unpin> SquashZip<F> {
 	///
 	/// This operation ends the lifecycle of this SquashZip instance, consuming it, so no
 	/// further operations can be done on the ZIP file after this method returns.
-	pub async fn finish(self, path: impl AsRef<Path>) -> Result<(), SquashZipError> {
+	pub async fn finish(mut self, path: impl AsRef<Path>) -> Result<(), SquashZipError> {
+		if let Some(collector) = self.brarchive.take() {
+			let (archives, loose_files) = collector.finish();
+
+			for (file_path, data) in archives.into_iter().chain(loose_files) {
+				self.add_file(
+					&RelativePath::from_inner(file_path),
+					futures::stream::iter([data]),
+					false,
+					0,
+					FileListingCircumstances {
+						may_be_read_and_provided_by_mods: false,
+						is_force_included: false
+					}
+				)
+				.await?;
+			}
+		}
+
 		let state = self.state.into_inner();
 		let central_directory_data = state.central_directory_data;
 		let mut output_zip = state.output_zip;

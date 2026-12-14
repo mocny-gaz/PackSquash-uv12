@@ -38,6 +38,7 @@ root of the ZIP file, not in a folder, which is also what PackSquash generates.
 | Any `.json` file, and `blocks.json`, `sounds.json`, `biomes_client.json` | Minified. Comments are removed. The order of the keys is kept. |
 | Any `.ogg` file | Optimized as Ogg Vorbis audio, with the audio options of your options file. |
 | Any `.mcfunction` file | The comments, the empty lines and the indentation are removed, unless [`bedrock_minify_functions`](Options-files.md#bedrock_minify_functions) is `false`. |
+| `.brarchive` files in `__brarchive` (and in `subpacks/*/__brarchive`) | The files they hold are read as if they were loose files in the folder they replace, so they are optimized like any other file, and stored as loose files, or in new archives if [`bedrock_brarchive`](Options-files.md#bedrock_brarchive) is `true`. An archive that can not be read, and the archives of world templates, are copied as they are. Entries without content are ignored. |
 | `.js` and `.mjs` files in `scripts` | The comments and the white space are removed, and the names stay, unless [`bedrock_minify_scripts`](Options-files.md#bedrock_minify_scripts) is `false`. |
 | Any `.lang` file | The empty lines and the lines that start with `##` are removed, unless [`bedrock_minify_lang`](Options-files.md#bedrock_minify_lang) is `false`. |
 | Any `.wav` file | Copied as-is, or converted to Ogg Vorbis (**lossy**) with [`bedrock_wav_to_ogg`](Options-files.md#bedrock_wav_to_ogg). |

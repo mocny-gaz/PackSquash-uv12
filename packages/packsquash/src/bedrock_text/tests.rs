@@ -20,7 +20,8 @@ async fn scan(pack_dir: &Path, files: &[(&str, &str)]) -> BedrockText {
 			convert_wav: true,
 			convert_tga: true,
 			remove_vanilla_copies: false,
-			convert_fsb: false
+			convert_fsb: false,
+			brarchive: false
 		}
 	)
 	.await
