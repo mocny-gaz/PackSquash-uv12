@@ -12,6 +12,7 @@
 //! number of files and the total size, so a damaged or hostile archive can not fill the disk.
 
 use crate::debug_log::detail;
+use crate::deobfuscation::lenient_zip::LenientZip;
 use std::{
 	collections::{BTreeMap, BTreeSet},
 	ffi::OsString,
@@ -253,6 +254,31 @@ fn walk_archive(
 ) -> Result<(), ArchiveError> {
 	match format {
 		ArchiveFormat::Zip => {
+			if let Ok(mut lenient) = LenientZip::open(path)
+				&& (zip::ZipArchive::new(BufReader::new(File::open(path)?)).is_err()
+					|| lenient.has_inconsistent_local_headers())
+			{
+				for index in 0..lenient.entries().len() {
+					let entry = &lenient.entries()[index];
+					let item = Entry {
+						name: entry.name.clone(),
+						kind: if entry.is_directory() {
+							EntryKind::Directory
+						} else {
+							EntryKind::File
+						},
+						size: entry.size
+					};
+					let mut reader = lenient.reader(index).map_err(format_error)?;
+
+					if visitor(&item, &mut reader)? == Visit::Stop {
+						break;
+					}
+				}
+
+				return Ok(());
+			}
+
 			let mut archive =
 				zip::ZipArchive::new(BufReader::new(File::open(path)?)).map_err(zip_open_error)?;
 
@@ -517,7 +543,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"-f".as_ref(),
 				archive,
 				"-C".as_ref(),
-				destination,
+				destination
 			]
 		),
 		(
@@ -527,7 +553,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"-f".as_ref(),
 				archive,
 				"-C".as_ref(),
-				destination,
+				destination
 			]
 		),
 		(
@@ -536,7 +562,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"x".as_ref(),
 				"-y".as_ref(),
 				output_option.as_os_str(),
-				archive,
+				archive
 			]
 		),
 		(
@@ -545,7 +571,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"x".as_ref(),
 				"-y".as_ref(),
 				output_option.as_os_str(),
-				archive,
+				archive
 			]
 		),
 		(
@@ -554,7 +580,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"x".as_ref(),
 				"-y".as_ref(),
 				output_option.as_os_str(),
-				archive,
+				archive
 			]
 		),
 		(
@@ -564,7 +590,7 @@ pub fn extract_with_helper(archive: &Path, destination: &Path) -> Result<(), Arc
 				"-y".as_ref(),
 				"-idq".as_ref(),
 				archive,
-				unrar_destination.as_os_str(),
+				unrar_destination.as_os_str()
 			]
 		)
 	];
@@ -1216,7 +1242,7 @@ impl ArchiveWriter {
 				let mut writer = sevenz_rust2::ArchiveWriter::new(file).map_err(io::Error::other)?;
 
 				writer.set_content_methods(vec![
-					sevenz_rust2::encoder_options::Lzma2Options::from_level(9).into(),
+					sevenz_rust2::encoder_options::Lzma2Options::from_level(9).into()
 				]);
 				Self::SevenZ(Box::new(writer))
 			}

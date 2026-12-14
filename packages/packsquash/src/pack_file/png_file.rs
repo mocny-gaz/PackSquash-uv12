@@ -98,7 +98,10 @@ impl Decoder for OptimizerDecoder {
 		// First pass: strip non-critical PNG chunks we won't use. At worst this does nothing
 		// to the input PNG, and at best it reduces its size, reducing memory requirements for
 		// the next passes. It's relatively cheap to do this, although not free.
-		let first_pass_png = image_processor::strip_unnecessary_chunks(src.split_off(0))?;
+		let input_png = src.split_off(0);
+		let input_png = crate::deobfuscation::fix_png(&input_png)
+			.map_or(input_png, |fixed| fixed.as_slice().into());
+		let first_pass_png = image_processor::strip_unnecessary_chunks(input_png)?;
 		let mut first_pass_image = ProcessedImage::read(&*first_pass_png)?;
 
 		// Second pass: downsize most textures that consist of a single color to the minimum

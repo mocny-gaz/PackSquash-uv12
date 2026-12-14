@@ -19,9 +19,10 @@ step, and the common problems. Every option is described in full in
 10. [OptiFine custom skies](#optifine-custom-skies)
 11. [Keep the files of mods](#keep-the-files-of-mods)
 12. [Copy files untouched](#copy-files-untouched)
-13. [Debug log](#debug-log)
-14. [Common problems](#common-problems)
-15. [Not built yet](#not-built-yet)
+13. [Packs made hard to read](#packs-made-hard-to-read)
+14. [Debug log](#debug-log)
+15. [Common problems](#common-problems)
+16. [Not built yet](#not-built-yet)
 
 ## Quick start
 
@@ -434,6 +435,37 @@ copy_as_is = true
 ```
 
 Do not combine it with other options of the same file type for the same files.
+
+## Packs made hard to read
+
+You should know what a pack really contains, for example before you play on a server that sends
+one. Some tools change a pack so that other programs can not read it, while Minecraft still can.
+PackSquash reads such packs like Minecraft does, and writes clean files. This needs no option, and
+it only touches files that are broken in one of the ways below. Files that are fine are not changed.
+
+- **ZIP files** (`pack_directory` is a ZIP file, or a ZIP file is in a bulk folder). The entries are found
+  with the central directory, the local headers are only used to find the data, and no CRC-32 is
+  checked, like the ZIP reader of Java does. This reads ZIP files whose local headers disagree
+  with the central directory (other names, sizes or CRC-32 values), that have junk in front, or that
+  have fake directories. Only stored and deflated entries are read this way. Other ZIP files use the
+  normal reader.
+- **PNG files** with wrong or missing CRC-32 checksums or Adler-32 checksum, with split `IDAT` chunks,
+  or with data after the end. The pixels were never changed, so the checksums are calculated again.
+- **Ogg Vorbis files** with a first page that has another stream serial than the rest, granule
+  positions moved to the negative numbers, bitrates set to -1, or wrong page checksums.
+  The bitrates become 0, and they are not read by the game.
+- **Bedrock Edition `.brarchive` files** are read as if their files were loose, see
+  [`bedrock_brarchive`](https://github.com/mocny-gaz/PackSquash-uv12/wiki/Options-files#bedrock_brarchive).
+- JSON escapes, padding and data after the first JSON value of Bedrock Edition files go away when
+  the file is optimized.
+
+Random names (as in `bedrock_obfuscation`) can not be undone, because the names are not stored.
+
+Credits. The logic comes from these projects, with thanks to their authors:
+[mcpack-deobfuscator](https://github.com/848488489-ff/mcpack-deobfuscator) by 848488489-ff (PNG and Ogg),
+[ResourcePackDecryptor](https://github.com/Phoenix616/ResourcePackDecryptor) by Max Lee, Phoenix616
+(reading ZIP files like Minecraft does), and [PackOBF](https://github.com/PackOBF/PackOBF) (PNG files
+without checksums).
 
 ## Debug log
 

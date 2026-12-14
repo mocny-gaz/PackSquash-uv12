@@ -1396,3 +1396,46 @@ fn archives_of_the_pack_are_read_and_their_files_optimized() {
 		Some(bytes.as_slice())
 	);
 }
+
+#[test]
+fn obfuscated_png_files_are_repaired_and_optimized() {
+	use crate::deobfuscation::{
+		fix_png,
+		tests::{test_png, xor_png_checksums}
+	};
+
+	let obfuscated = xor_png_checksums(&test_png());
+
+	let java = temp_dir();
+	write_file(
+		java.path(),
+		"pack.mcmeta",
+		br#"{"pack": {"pack_format": 34, "description": "a"}}"#
+	);
+	write_file(
+		java.path(),
+		"assets/minecraft/textures/block/custom.png",
+		&obfuscated
+	);
+
+	let bedrock = temp_dir();
+	bedrock_pack(bedrock.path());
+	write_file(bedrock.path(), "textures/ui/custom.png", &obfuscated);
+
+	for (output, path) in [
+		(
+			squash(java.path(), |_| {}).output.unwrap(),
+			"assets/minecraft/textures/block/custom.png"
+		),
+		(
+			squash(bedrock.path(), |_| {}).output.unwrap(),
+			"textures/ui/custom.png"
+		)
+	] {
+		let png = output.read(path).unwrap();
+
+		assert!(png.starts_with(b"\x89PNG"), "{path}");
+		assert_ne!(png, obfuscated, "{path}");
+		assert!(fix_png(&png).is_none(), "{path}");
+	}
+}

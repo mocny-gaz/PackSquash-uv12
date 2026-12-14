@@ -72,6 +72,7 @@ mod bedrock_obfuscation;
 mod bedrock_pack;
 mod bedrock_text;
 mod bedrock_tga;
+mod deobfuscation;
 mod buffered_async_spooled_temp_file;
 #[cfg(test)]
 mod copy_as_is_tests;

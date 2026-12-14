@@ -149,6 +149,11 @@ impl Decoder for OptimizerDecoder {
 		self.reached_eof = true;
 
 		let input_file = src.split_off(0).freeze();
+		let input_file = if self.is_ogg {
+			crate::deobfuscation::fix_ogg(&input_file).map_or(input_file, Bytes::from)
+		} else {
+			input_file
+		};
 
 		let skip_transcoding = self.is_ogg && !self.optimization_settings.transcode_ogg;
 		let do_two_pass_optimization_and_validation = self
